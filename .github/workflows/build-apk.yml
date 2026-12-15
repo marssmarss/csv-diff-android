@@ -65,24 +65,30 @@ jobs:
 
       - name: Compiler l'APK avec pyside6-android-deploy
         run: |
+          set -o pipefail
+          SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          NDK_DIR="${SDK_DIR}/ndk/28.2.13676358"
           PYSIDE_WHL=$(ls wheels/pyside6-*.whl | head -n 1)
           SHIBOKEN_WHL=$(ls wheels/shiboken6-*.whl | head -n 1)
+
+          echo "SDK_DIR=$SDK_DIR"
+          echo "NDK_DIR=$NDK_DIR"
+          ls -la "$SDK_DIR/ndk" || true
+
           pyside6-android-deploy \
             --name CsvDiff \
             --wheel-pyside "$PYSIDE_WHL" \
             --wheel-shiboken "$SHIBOKEN_WHL" \
-            --sdk-path "$ANDROID_HOME" \
-            --ndk-path "$ANDROID_HOME/ndk/28.2.13676358" \
+            --sdk-path "$SDK_DIR" \
+            --ndk-path "$NDK_DIR" \
             --force \
-            --verbose 2>&1 | tee deploy.log
+            --verbose 2>&1 | tee deploy.log || true
 
           mkdir -p dist
           find . -maxdepth 4 \( -name "*.apk" -o -name "*.aab" \) -exec cp -v {} dist/ \;
-          echo "=== Contenu de dist/ ==="
-          ls -lh dist/
           if [ -z "$(ls -A dist/)" ]; then
-            echo "=== Aucun APK/AAB trouvé, fin de deploy.log ==="
-            tail -n 60 deploy.log
+            echo "=== Lignes d'erreur extraites de deploy.log ==="
+            grep -inE "error:|stderr:|command failed|fatal|no such file|not found|incompatible" deploy.log | tail -n 40
             exit 1
           fi
 
