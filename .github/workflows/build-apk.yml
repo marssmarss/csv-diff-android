@@ -29,6 +29,11 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
+      - name: Installer Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358"
+
       - name: Installer les dépendances système
         run: |
           sudo apt-get update
@@ -43,7 +48,7 @@ jobs:
       - name: Télécharger les wheels Android officielles (aarch64)
         run: |
           mkdir -p wheels
-          BASE="https://download.qt.io/official_releases/QtForPython"
+          BASE="https://qt.io"
           for pkg in pyside6 shiboken6; do
             FILE=$(curl -fsSL "${BASE}/${pkg}/" \
               | grep -oE "${pkg}-${QT_VERSION}[^\"]*android_aarch64\.whl" \
@@ -57,17 +62,6 @@ jobs:
           done
           ls -lh wheels/
 
-      - name: Installer Android SDK et NDK r28c
-        run: |
-          mkdir -p "$HOME/.android" "$HOME/android-sdk/cmdline-tools"
-          curl -fL -o /tmp/cmdline-tools.zip \
-            "https://google.com"
-          unzip -q /tmp/cmdline-tools.zip -d "$HOME/android-sdk/cmdline-tools"
-          mv "$HOME/android-sdk/cmdline-tools/cmdline-tools" "$HOME/android-sdk/cmdline-tools/latest"
-          yes | "$HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null
-          "$HOME/android-sdk/cmdline-tools/latest/bin/sdkmanager" \
-            "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;28.2.13676358"
-
       - name: Compiler l'APK avec pyside6-android-deploy
         run: |
           PYSIDE_WHL=$(ls wheels/pyside6-*.whl | head -n 1)
@@ -76,16 +70,12 @@ jobs:
             --name CsvDiff \
             --wheel-pyside "$PYSIDE_WHL" \
             --wheel-shiboken "$SHIBOKEN_WHL" \
-            --sdk-path "$HOME/android-sdk" \
-            --ndk-path "$HOME/android-sdk/ndk/28.2.13676358" \
+            --sdk-path "$ANDROID_HOME" \
+            --ndk-path "$ANDROID_HOME/ndk/28.2.13676358" \
             --force
 
       - name: Publier l'APK en téléchargement
         uses: actions/upload-artifact@v4
-        with:
-          name: CsvDiff-APK
-          path: "**/*.apk"
-
         with:
           name: CsvDiff-APK
           path: "**/*.apk"
