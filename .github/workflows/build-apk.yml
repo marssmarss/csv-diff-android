@@ -16,15 +16,15 @@ jobs:
 
     steps:
       - name: Récupérer le code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
       - name: Installer Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v6
         with:
           python-version: "3.12"
 
       - name: Installer Java 17
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v5
         with:
           distribution: "temurin"
           java-version: "17"
@@ -48,7 +48,7 @@ jobs:
       - name: Télécharger les wheels Android officielles (aarch64)
         run: |
           mkdir -p wheels
-          BASE="https://qt.io"
+          BASE="https://download.qt.io/official_releases/QtForPython"
           for pkg in pyside6 shiboken6; do
             FILE=$(curl -fsSL "${BASE}/${pkg}/" \
               | grep -oE "${pkg}-${QT_VERSION}[^\"]*android_aarch64\.whl" \
