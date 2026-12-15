@@ -76,7 +76,7 @@ jobs:
             --sdk-path "$SDK_DIR" \
             --ndk-path "$NDK_DIR" \
             --force > /tmp/build.log 2>&1 || {
-              grep -iE "error|failed|exception|not found|no such file" /tmp/build.log | tail -n 15
+              tail -n 20 /tmp/build.log
               exit 1
             }
 
