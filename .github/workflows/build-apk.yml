@@ -87,8 +87,8 @@ jobs:
           mkdir -p dist
           find . -maxdepth 4 \( -name "*.apk" -o -name "*.aab" \) -exec cp -v {} dist/ \;
           if [ -z "$(ls -A dist/)" ]; then
-            echo "=== Début de deploy.log (lignes 1 à 85) ==="
-            sed -n '1,85p' deploy.log
+            echo "=== Sortie buildozer (lignes 20 à 83) ==="
+            sed -n '20,83p' deploy.log
             exit 1
           fi
 
