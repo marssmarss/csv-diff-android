@@ -37,7 +37,7 @@ jobs:
       - name: Installer les dépendances système
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y -qq zip unzip autoconf libtool pkg-config zlib1g-dev \
+          sudo apt-get install -y -qq zip unzip autoconf automake libtool libltdl-dev pkg-config zlib1g-dev \
             libncurses-dev cmake libffi-dev libssl-dev patchelf ccache
 
       - name: Installer PySide6 et buildozer
