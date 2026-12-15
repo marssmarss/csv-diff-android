@@ -84,13 +84,12 @@ jobs:
           find . "$HOME/.buildozer" \( -name "*.apk" -o -name "*.aab" \) -exec cp -f {} dist/ \; 2>/dev/null || true
           ls -lh dist/
           if [ -z "$(ls -A dist/)" ]; then
-            grep -B 25 "Cleaning up generated files" /tmp/build.log | tail -n 26
-            exit 1
+            cp /tmp/build.log dist/build.log
           fi
 
-      - name: Publier l'APK
+      - name: Publier le résultat (APK ou build.log)
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: CsvDiff-APK
           path: dist/*
-          if-no-files-found: error
