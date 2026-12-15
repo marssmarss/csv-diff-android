@@ -81,8 +81,12 @@ jobs:
             }
 
           mkdir -p dist
-          find . -maxdepth 4 \( -name "*.apk" -o -name "*.aab" \) -exec cp {} dist/ \;
-          test -n "$(ls -A dist/)"
+          find . "$HOME/.buildozer" \( -name "*.apk" -o -name "*.aab" \) -exec cp -f {} dist/ \; 2>/dev/null || true
+          ls -lh dist/
+          if [ -z "$(ls -A dist/)" ]; then
+            tail -n 20 /tmp/build.log
+            exit 1
+          fi
 
       - name: Publier l'APK
         uses: actions/upload-artifact@v4
