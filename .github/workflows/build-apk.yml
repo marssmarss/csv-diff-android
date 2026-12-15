@@ -87,8 +87,8 @@ jobs:
           mkdir -p dist
           find . -maxdepth 4 \( -name "*.apk" -o -name "*.aab" \) -exec cp -v {} dist/ \;
           if [ -z "$(ls -A dist/)" ]; then
-            echo "=== Lignes d'erreur extraites de deploy.log ==="
-            grep -inE "error:|stderr:|command failed|fatal|no such file|not found|incompatible" deploy.log | tail -n 40
+            echo "=== Début de deploy.log (lignes 1 à 85) ==="
+            sed -n '1,85p' deploy.log
             exit 1
           fi
 
