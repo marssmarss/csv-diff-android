@@ -68,6 +68,7 @@ jobs:
           if [ ! -e "$SDK_DIR/tools/bin/sdkmanager" ] && [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
             sudo ln -sfn "$SDK_DIR/cmdline-tools/latest" "$SDK_DIR/tools"
           fi
+          sudo rm -rf "$SDK_DIR"/build-tools/*rc*
 
           pyside6-android-deploy \
             --name CsvDiff \
