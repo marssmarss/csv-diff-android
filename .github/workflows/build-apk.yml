@@ -36,41 +36,34 @@ jobs:
 
       - name: Installer les dépendances système
         run: |
-          sudo apt-get update
-          sudo apt-get install -y zip unzip autoconf libtool pkg-config zlib1g-dev \
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq zip unzip autoconf libtool pkg-config zlib1g-dev \
             libncurses-dev cmake libffi-dev libssl-dev patchelf ccache
 
       - name: Installer PySide6 et buildozer
         run: |
-          python -m pip install --upgrade pip
-          pip install "PySide6==${QT_VERSION}" buildozer
-          pip install -r "$(python -c 'import pathlib, PySide6; print(pathlib.Path(PySide6.__file__).parent / "scripts" / "requirements-android.txt")')"
-          
-      - name: Télécharger les wheels Android officielles (aarch64)
+          python -m pip install -q --upgrade pip
+          pip install -q "PySide6==${QT_VERSION}" buildozer
+          pip install -q -r "$(python -c 'import pathlib, PySide6; print(pathlib.Path(PySide6.__file__).parent / "scripts" / "requirements-android.txt")')"
+
+      - name: Télécharger les wheels Android (aarch64)
         run: |
           mkdir -p wheels
-          BASE="https://download.qt.io/official_releases/QtForPython"
+          BASE="https://qt.io"
           for pkg in pyside6 shiboken6; do
             FILE=$(curl -fsSL "${BASE}/${pkg}/" \
               | grep -oE "${pkg}-${QT_VERSION}[^\"]*android_aarch64\.whl" \
               | head -n 1)
-            if [ -z "$FILE" ]; then
-              echo "Wheel introuvable pour ${pkg} ${QT_VERSION}" >&2
-              exit 1
-            fi
-            echo "Téléchargement de ${FILE}"
-            curl -fL -o "wheels/${FILE}" "${BASE}/${pkg}/${FILE}"
+            curl -fsSL -o "wheels/${FILE}" "${BASE}/${pkg}/${FILE}"
           done
-          ls -lh wheels/
 
-      - name: Compiler l'APK avec pyside6-android-deploy
+      - name: Compiler l'APK
         run: |
-          set -o pipefail
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           NDK_DIR="${SDK_DIR}/ndk/28.2.13676358"
           PYSIDE_WHL=$(ls wheels/pyside6-*.whl | head -n 1)
           SHIBOKEN_WHL=$(ls wheels/shiboken6-*.whl | head -n 1)
-          
+
           if [ ! -e "$SDK_DIR/tools/bin/sdkmanager" ] && [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
             sudo ln -sfn "$SDK_DIR/cmdline-tools/latest" "$SDK_DIR/tools"
           fi
@@ -81,18 +74,16 @@ jobs:
             --wheel-shiboken "$SHIBOKEN_WHL" \
             --sdk-path "$SDK_DIR" \
             --ndk-path "$NDK_DIR" \
-            --force \
-            --verbose 2>&1 | tee deploy.log || true
+            --force > /tmp/build.log 2>&1 || {
+              grep -iE "error|failed|exception|not found|no such file" /tmp/build.log | tail -n 15
+              exit 1
+            }
 
           mkdir -p dist
-          find . -maxdepth 4 \( -name "*.apk" -o -name "*.aab" \) -exec cp -v {} dist/ \;
-          if [ -z "$(ls -A dist/)" ]; then
-            echo "=== Sortie buildozer (lignes 20 à 83) ==="
-            sed -n '20,83p' deploy.log
-            exit 1
-          fi
+          find . -maxdepth 4 \( -name "*.apk" -o -name "*.aab" \) -exec cp {} dist/ \;
+          test -n "$(ls -A dist/)"
 
-      - name: Publier l'APK en téléchargement
+      - name: Publier l'APK
         uses: actions/upload-artifact@v4
         with:
           name: CsvDiff-APK
