@@ -74,9 +74,14 @@ jobs:
             --sdk-path "$ANDROID_HOME" \
             --ndk-path "$ANDROID_HOME/ndk/28.2.13676358" \
             --force
+          echo "=== Fichiers APK trouvés ==="
+          find . -name "*.apk" -ls
 
       - name: Publier l'APK en téléchargement
         uses: actions/upload-artifact@v4
         with:
           name: CsvDiff-APK
           path: "**/*.apk"
+          include-hidden-files: true
+          if-no-files-found: error
+
