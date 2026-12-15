@@ -44,10 +44,18 @@ jobs:
         run: |
           mkdir -p wheels
           BASE="https://download.qt.io/official_releases/QtForPython"
-          curl -fL -o "wheels/pyside6-${QT_VERSION}-cp310-abi3-android_aarch64.whl" \
-            "${BASE}/pyside6/PySide6-${QT_VERSION}-src/pyside6-${QT_VERSION}-cp310-abi3-android_aarch64.whl"
-          curl -fL -o "wheels/shiboken6-${QT_VERSION}-cp310-abi3-android_aarch64.whl" \
-            "${BASE}/shiboken6/PySide6-${QT_VERSION}-src/shiboken6-${QT_VERSION}-cp310-abi3-android_aarch64.whl"
+          for pkg in pyside6 shiboken6; do
+            FILE=$(curl -fsSL "${BASE}/${pkg}/" \
+              | grep -oE "${pkg}-${QT_VERSION}[^\"]*android_aarch64\.whl" \
+              | head -n 1)
+            if [ -z "$FILE" ]; then
+              echo "Wheel introuvable pour ${pkg} ${QT_VERSION}" >&2
+              exit 1
+            fi
+            echo "Téléchargement de ${FILE}"
+            curl -fL -o "wheels/${FILE}" "${BASE}/${pkg}/${FILE}"
+          done
+          ls -lh wheels/
 
       - name: Installer Android SDK et NDK r28c
         run: |
@@ -62,16 +70,22 @@ jobs:
 
       - name: Compiler l'APK avec pyside6-android-deploy
         run: |
+          PYSIDE_WHL=$(ls wheels/pyside6-*.whl | head -n 1)
+          SHIBOKEN_WHL=$(ls wheels/shiboken6-*.whl | head -n 1)
           pyside6-android-deploy \
             --name CsvDiff \
-            --wheel-pyside "wheels/pyside6-${QT_VERSION}-cp310-abi3-android_aarch64.whl" \
-            --wheel-shiboken "wheels/shiboken6-${QT_VERSION}-cp310-abi3-android_aarch64.whl" \
+            --wheel-pyside "$PYSIDE_WHL" \
+            --wheel-shiboken "$SHIBOKEN_WHL" \
             --sdk-path "$HOME/android-sdk" \
             --ndk-path "$HOME/android-sdk/ndk/28.2.13676358" \
             --force
 
       - name: Publier l'APK en téléchargement
         uses: actions/upload-artifact@v4
+        with:
+          name: CsvDiff-APK
+          path: "**/*.apk"
+
         with:
           name: CsvDiff-APK
           path: "**/*.apk"
