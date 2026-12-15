@@ -84,7 +84,7 @@ jobs:
           find . "$HOME/.buildozer" \( -name "*.apk" -o -name "*.aab" \) -exec cp -f {} dist/ \; 2>/dev/null || true
           ls -lh dist/
           if [ -z "$(ls -A dist/)" ]; then
-            tail -n 20 /tmp/build.log
+            grep -B 25 "Cleaning up generated files" /tmp/build.log | tail -n 26
             exit 1
           fi
 
