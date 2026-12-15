@@ -65,10 +65,22 @@ jobs:
           PYSIDE_WHL=$(ls wheels/pyside6-*.whl | head -n 1)
           SHIBOKEN_WHL=$(ls wheels/shiboken6-*.whl | head -n 1)
 
-          if [ ! -e "$SDK_DIR/tools/bin/sdkmanager" ] && [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
-            sudo ln -sfn "$SDK_DIR/cmdline-tools/latest" "$SDK_DIR/tools"
-          fi
-          sudo rm -rf "$SDK_DIR"/build-tools/*rc*
+          sudo rm -rf "$SDK_DIR/tools"
+          sudo mkdir -p "$SDK_DIR/tools/bin"
+          sudo tee "$SDK_DIR/tools/bin/sdkmanager" > /dev/null <<'EOF'
+          #!/usr/bin/env bash
+          REAL="/usr/local/lib/android/sdk/cmdline-tools/latest/bin/sdkmanager"
+          args=()
+          for a in "$@"; do
+            if [[ "$a" == build-tools\;*rc* ]]; then
+              args+=("build-tools;35.0.0")
+            else
+              args+=("$a")
+            fi
+          done
+          exec "$REAL" "${args[@]}"
+          EOF
+          sudo chmod +x "$SDK_DIR/tools/bin/sdkmanager"
 
           timeout 25m bash -c "yes | pyside6-android-deploy \
             --name CsvDiff \
