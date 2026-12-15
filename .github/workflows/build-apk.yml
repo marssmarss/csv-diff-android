@@ -70,10 +70,10 @@ jobs:
           NDK_DIR="${SDK_DIR}/ndk/28.2.13676358"
           PYSIDE_WHL=$(ls wheels/pyside6-*.whl | head -n 1)
           SHIBOKEN_WHL=$(ls wheels/shiboken6-*.whl | head -n 1)
-
-          echo "SDK_DIR=$SDK_DIR"
-          echo "NDK_DIR=$NDK_DIR"
-          ls -la "$SDK_DIR/ndk" || true
+          
+          if [ ! -e "$SDK_DIR/tools/bin/sdkmanager" ] && [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
+            sudo ln -sfn "$SDK_DIR/cmdline-tools/latest" "$SDK_DIR/tools"
+          fi
 
           pyside6-android-deploy \
             --name CsvDiff \
