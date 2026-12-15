@@ -82,7 +82,7 @@ jobs:
           EOF
           sudo chmod +x "$SDK_DIR/tools/bin/sdkmanager"
 
-          timeout 25m bash -c "yes | pyside6-android-deploy \
+          timeout 55m bash -c "yes | pyside6-android-deploy \
             --name CsvDiff \
             --wheel-pyside '$PYSIDE_WHL' \
             --wheel-shiboken '$SHIBOKEN_WHL' \
