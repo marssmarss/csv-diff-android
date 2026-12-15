@@ -73,15 +73,22 @@ jobs:
             --wheel-shiboken "$SHIBOKEN_WHL" \
             --sdk-path "$ANDROID_HOME" \
             --ndk-path "$ANDROID_HOME/ndk/28.2.13676358" \
-            --force
-          echo "=== Fichiers APK trouvés ==="
-          find . -name "*.apk" -ls
+            --force \
+            --verbose 2>&1 | tee deploy.log
+
+          mkdir -p dist
+          find . -maxdepth 4 \( -name "*.apk" -o -name "*.aab" \) -exec cp -v {} dist/ \;
+          echo "=== Contenu de dist/ ==="
+          ls -lh dist/
+          if [ -z "$(ls -A dist/)" ]; then
+            echo "=== Aucun APK/AAB trouvé, fin de deploy.log ==="
+            tail -n 60 deploy.log
+            exit 1
+          fi
 
       - name: Publier l'APK en téléchargement
         uses: actions/upload-artifact@v4
         with:
           name: CsvDiff-APK
-          path: "**/*.apk"
-          include-hidden-files: true
+          path: dist/*
           if-no-files-found: error
-
