@@ -297,7 +297,6 @@ class CsvDiffWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "Erreur d'export", str(exc))
 
-
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = CsvDiffWindow()
