@@ -201,15 +201,19 @@ class CsvDiffWindow(QMainWindow):
         layout.addWidget(self.table, stretch=1)
 
     def pick_file(self, is_old: bool):
-        dialog = QFileDialog(self, "Ouvrir un fichier CSV")
-        dialog.setFileMode(QFileDialog.ExistingFile)
-        dialog.setAcceptMode(QFileDialog.AcceptOpen)
-        dialog.setOption(QFileDialog.DontUseNativeDialog, False)
-        dialog.setMimeTypeFilters(["*/*"])
-        if not dialog.exec():
+        self._dialog = QFileDialog(self, "Ouvrir un fichier CSV")
+        self._dialog.setFileMode(QFileDialog.ExistingFile)
+        self._dialog.setAcceptMode(QFileDialog.AcceptOpen)
+        self._dialog.setOption(QFileDialog.DontUseNativeDialog, False)
+        self._dialog.setMimeTypeFilters(["*/*"])
+        self._dialog.fileSelected.connect(
+            lambda path: self._on_file_picked(path, is_old)
+        )
+        self._dialog.open()
+
+    def _on_file_picked(self, path: str, is_old: bool):
+        if not path:
             return
-        urls = dialog.selectedUrls()
-        path = urls[0].toString() if urls else dialog.selectedFiles()[0]
         try:
             headers, rows = load_csv(path)
         except Exception as exc:
@@ -271,22 +275,25 @@ class CsvDiffWindow(QMainWindow):
 
         self.table.resizeColumnsToContents()
 
-    def export_csv(self):
-        dialog = QFileDialog(self, "Enregistrer le rapport")
-        dialog.setAcceptMode(QFileDialog.AcceptSave)
-        dialog.setOption(QFileDialog.DontUseNativeDialog, False)
-        dialog.selectFile("differences.csv")
-        dialog.setMimeTypeFilters(["*/*"])
-        if not dialog.exec():
+    ef export_csv(self):
+        self._dialog = QFileDialog(self, "Enregistrer le rapport")
+        self._dialog.setAcceptMode(QFileDialog.AcceptSave)
+        self._dialog.setOption(QFileDialog.DontUseNativeDialog, False)
+        self._dialog.selectFile("differences.csv")
+        self._dialog.setMimeTypeFilters(["*/*"])
+        self._dialog.fileSelected.connect(self._on_export_picked)
+        self._dialog.open()
+
+    def _on_export_picked(self, path: str):
+        if not path:
             return
-        urls = dialog.selectedUrls()
-        path = urls[0].toString() if urls else dialog.selectedFiles()[0]
         try:
             buf = io.StringIO(newline="")
             writer = csv.DictWriter(buf, fieldnames=self.result_cols, delimiter=";")
             writer.writeheader()
             writer.writerows(self.result_rows)
             write_raw_bytes(path, buf.getvalue().encode("utf-8-sig"))
+            self.status_label.setText("Export réussi !")
         except Exception as exc:
             QMessageBox.critical(self, "Erreur d'export", str(exc))
 
