@@ -302,3 +302,4 @@ if __name__ == "__main__":
     window = CsvDiffWindow()
     window.show()
     sys.exit(app.exec())
+# relance build)
