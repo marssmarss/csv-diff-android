@@ -1,7 +1,7 @@
 import csv
 import io
 import sys
-from PySide6.QtCore import QFile, QIODevice, Qt
+from PySide6.QtCore import QFile, QIODevice, Qt, QTimer
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication,
@@ -201,18 +201,31 @@ class CsvDiffWindow(QMainWindow):
         self.table.setAlternatingRowColors(False)
         layout.addWidget(self.table, stretch=1)
 
+    def _cleanup_dialog(self):
+        if self._dialog is not None:
+            self._dialog.hide()
+            self._dialog.deleteLater()
+            self._dialog = None
+        self.activateWindow()
+        self.raise_()
+
     def pick_file(self, is_old: bool):
-        self._dialog = QFileDialog(self, "Ouvrir un fichier CSV")
-        self._dialog.setFileMode(QFileDialog.ExistingFile)
-        self._dialog.setAcceptMode(QFileDialog.AcceptOpen)
-        self._dialog.setOption(QFileDialog.DontUseNativeDialog, False)
-        self._dialog.setMimeTypeFilters(["*/*"])
-        self._dialog.fileSelected.connect(
-            lambda path: self._on_file_picked(path, is_old)
+        self._cleanup_dialog()
+        dialog = QFileDialog(None, "Ouvrir un fichier CSV")
+        dialog.setWindowModality(Qt.NonModal)
+        dialog.setFileMode(QFileDialog.ExistingFile)
+        dialog.setAcceptMode(QFileDialog.AcceptOpen)
+        dialog.setOption(QFileDialog.DontUseNativeDialog, False)
+        dialog.setMimeTypeFilters(["*/*"])
+        dialog.fileSelected.connect(
+            lambda path: QTimer.singleShot(50, lambda: self._on_file_picked(path, is_old))
         )
-        self._dialog.open()
+        dialog.finished.connect(self._cleanup_dialog)
+        self._dialog = dialog
+        dialog.show()
 
     def _on_file_picked(self, path: str, is_old: bool):
+        self._cleanup_dialog()
         if not path:
             return
         try:
@@ -224,9 +237,11 @@ class CsvDiffWindow(QMainWindow):
         if is_old:
             self.old_data = (headers, rows)
             self.path_old.setText(path)
+            self.status_label.setText(f"CSV 1 chargé ({len(rows)} lignes).")
         else:
             self.new_data = (headers, rows)
             self.path_new.setText(path)
+            self.status_label.setText(f"CSV 2 chargé ({len(rows)} lignes).")
 
         self.refresh_keys()
 
@@ -277,15 +292,22 @@ class CsvDiffWindow(QMainWindow):
         self.table.resizeColumnsToContents()
 
     def export_csv(self):
-        self._dialog = QFileDialog(self, "Enregistrer le rapport")
-        self._dialog.setAcceptMode(QFileDialog.AcceptSave)
-        self._dialog.setOption(QFileDialog.DontUseNativeDialog, False)
-        self._dialog.selectFile("differences.csv")
-        self._dialog.setMimeTypeFilters(["*/*"])
-        self._dialog.fileSelected.connect(self._on_export_picked)
-        self._dialog.open()
+        self._cleanup_dialog()
+        dialog = QFileDialog(None, "Enregistrer le rapport")
+        dialog.setWindowModality(Qt.NonModal)
+        dialog.setAcceptMode(QFileDialog.AcceptSave)
+        dialog.setOption(QFileDialog.DontUseNativeDialog, False)
+        dialog.selectFile("differences.csv")
+        dialog.setMimeTypeFilters(["*/*"])
+        dialog.fileSelected.connect(
+            lambda path: QTimer.singleShot(50, lambda: self._on_export_picked(path))
+        )
+        dialog.finished.connect(self._cleanup_dialog)
+        self._dialog = dialog
+        dialog.show()
 
     def _on_export_picked(self, path: str):
+        self._cleanup_dialog()
         if not path:
             return
         try:
