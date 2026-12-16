@@ -1,7 +1,7 @@
 import csv
 import io
 import sys
-from PySide6.QtCore import QFile, QIODevice, Qt, QTimer
+from PySide6.QtCore import QFile, QIODevice, Qt, QUrl
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication,
@@ -32,8 +32,7 @@ def read_raw_bytes(path: str) -> bytes:
         data = bytes(qfile.readAll())
         qfile.close()
         return data
-    with open(path, "rb") as f:
-        return f.read()
+    raise OSError(f"Impossible d'ouvrir : {path}")
 
 
 def write_raw_bytes(path: str, data: bytes) -> None:
@@ -44,8 +43,7 @@ def write_raw_bytes(path: str, data: bytes) -> None:
         if written == -1:
             raise OSError("Écriture impossible dans le fichier sélectionné.")
         return
-    with open(path, "wb") as f:
-        f.write(data)
+    raise OSError(f"Impossible d'écrire dans : {path}")
 
 
 def load_csv(path: str) -> tuple[list[str], list[dict[str, str]]]:
@@ -144,7 +142,6 @@ class CsvDiffWindow(QMainWindow):
         self.new_data = None
         self.result_cols: list[str] = []
         self.result_rows: list[dict[str, str]] = []
-        self._dialog = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -194,56 +191,49 @@ class CsvDiffWindow(QMainWindow):
         actions.addWidget(self.btn_export)
         layout.addLayout(actions)
 
-        self.status_label = QLabel("Sélectionnez deux fichiers CSV.")
+        self.status_label = QLabel("Prêt. Sélectionnez deux fichiers CSV.")
+        self.status_label.setWordWrap(True)
         layout.addWidget(self.status_label)
 
         self.table = QTableWidget()
         self.table.setAlternatingRowColors(False)
         layout.addWidget(self.table, stretch=1)
 
-    def _cleanup_dialog(self):
-        if self._dialog is not None:
-            self._dialog.hide()
-            self._dialog.deleteLater()
-            self._dialog = None
-        self.activateWindow()
-        self.raise_()
-
     def pick_file(self, is_old: bool):
-        self._cleanup_dialog()
-        dialog = QFileDialog(None, "Ouvrir un fichier CSV")
-        dialog.setWindowModality(Qt.NonModal)
-        dialog.setFileMode(QFileDialog.ExistingFile)
-        dialog.setAcceptMode(QFileDialog.AcceptOpen)
-        dialog.setOption(QFileDialog.DontUseNativeDialog, False)
-        dialog.setMimeTypeFilters(["*/*"])
-        dialog.fileSelected.connect(
-            lambda path: QTimer.singleShot(50, lambda: self._on_file_picked(path, is_old))
-        )
-        dialog.finished.connect(self._cleanup_dialog)
-        self._dialog = dialog
-        dialog.show()
+        label = "CSV 1" if is_old else "CSV 2"
+        self.status_label.setText(f"Ouverture du sélecteur pour {label}...")
+        QApplication.processEvents()
 
-    def _on_file_picked(self, path: str, is_old: bool):
-        self._cleanup_dialog()
-        if not path:
+        url, _ = QFileDialog.getOpenFileUrl(
+            self,
+            f"Ouvrir {label}",
+            QUrl(),
+            "Tous les fichiers (*)",
+        )
+        if not url.isValid():
+            self.status_label.setText(f"Sélection {label} annulée.")
             return
+
+        path = url.toString()
+        self.status_label.setText(f"Lecture {label} : {path}")
+        QApplication.processEvents()
+
         try:
             headers, rows = load_csv(path)
         except Exception as exc:
+            self.status_label.setText(f"Erreur {label} : {exc}")
             QMessageBox.critical(self, "Erreur de lecture", str(exc))
             return
 
         if is_old:
             self.old_data = (headers, rows)
             self.path_old.setText(path)
-            self.status_label.setText(f"CSV 1 chargé ({len(rows)} lignes).")
         else:
             self.new_data = (headers, rows)
             self.path_new.setText(path)
-            self.status_label.setText(f"CSV 2 chargé ({len(rows)} lignes).")
 
         self.refresh_keys()
+        self.status_label.setText(f"{label} chargé ({len(rows)} lignes, {len(headers)} colonnes).")
 
     def refresh_keys(self):
         self.key_combo.clear()
@@ -292,24 +282,20 @@ class CsvDiffWindow(QMainWindow):
         self.table.resizeColumnsToContents()
 
     def export_csv(self):
-        self._cleanup_dialog()
-        dialog = QFileDialog(None, "Enregistrer le rapport")
-        dialog.setWindowModality(Qt.NonModal)
-        dialog.setAcceptMode(QFileDialog.AcceptSave)
-        dialog.setOption(QFileDialog.DontUseNativeDialog, False)
-        dialog.selectFile("differences.csv")
-        dialog.setMimeTypeFilters(["*/*"])
-        dialog.fileSelected.connect(
-            lambda path: QTimer.singleShot(50, lambda: self._on_export_picked(path))
-        )
-        dialog.finished.connect(self._cleanup_dialog)
-        self._dialog = dialog
-        dialog.show()
+        self.status_label.setText("Ouverture de l'enregistrement...")
+        QApplication.processEvents()
 
-    def _on_export_picked(self, path: str):
-        self._cleanup_dialog()
-        if not path:
+        url, _ = QFileDialog.getSaveFileUrl(
+            self,
+            "Enregistrer le rapport",
+            QUrl("differences.csv"),
+            "Fichiers CSV (*.csv);;Tous les fichiers (*)",
+        )
+        if not url.isValid():
+            self.status_label.setText("Export annulé.")
             return
+
+        path = url.toString()
         try:
             buf = io.StringIO(newline="")
             writer = csv.DictWriter(buf, fieldnames=self.result_cols, delimiter=";")
@@ -318,6 +304,7 @@ class CsvDiffWindow(QMainWindow):
             write_raw_bytes(path, buf.getvalue().encode("utf-8-sig"))
             self.status_label.setText("Export réussi !")
         except Exception as exc:
+            self.status_label.setText(f"Erreur export : {exc}")
             QMessageBox.critical(self, "Erreur d'export", str(exc))
 
 
