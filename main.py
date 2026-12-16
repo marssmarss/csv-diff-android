@@ -1,7 +1,8 @@
 import csv
 import io
+import os
 import sys
-from PySide6.QtCore import QFile, QIODevice, Qt, QUrl
+from PySide6.QtCore import QFile, QIODevice, Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication,
@@ -26,13 +27,25 @@ COLORS = {
 }
 
 
+def get_default_android_dir() -> str:
+    for candidate in (
+        "/storage/emulated/0/Download",
+        "/storage/emulated/0/Documents",
+        "/storage/emulated/0",
+    ):
+        if os.path.isdir(candidate):
+            return candidate
+    return os.path.expanduser("~")
+
+
 def read_raw_bytes(path: str) -> bytes:
     qfile = QFile(path)
     if qfile.open(QIODevice.ReadOnly):
         data = bytes(qfile.readAll())
         qfile.close()
         return data
-    raise OSError(f"Impossible d'ouvrir : {path}")
+    with open(path, "rb") as f:
+        return f.read()
 
 
 def write_raw_bytes(path: str, data: bytes) -> None:
@@ -43,7 +56,8 @@ def write_raw_bytes(path: str, data: bytes) -> None:
         if written == -1:
             raise OSError("Écriture impossible dans le fichier sélectionné.")
         return
-    raise OSError(f"Impossible d'écrire dans : {path}")
+    with open(path, "wb") as f:
+        f.write(data)
 
 
 def load_csv(path: str) -> tuple[list[str], list[dict[str, str]]]:
@@ -142,6 +156,7 @@ class CsvDiffWindow(QMainWindow):
         self.new_data = None
         self.result_cols: list[str] = []
         self.result_rows: list[dict[str, str]] = []
+        self.last_dir = get_default_android_dir()
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -201,23 +216,17 @@ class CsvDiffWindow(QMainWindow):
 
     def pick_file(self, is_old: bool):
         label = "CSV 1" if is_old else "CSV 2"
-        self.status_label.setText(f"Ouverture du sélecteur pour {label}...")
-        QApplication.processEvents()
-
-        url, _ = QFileDialog.getOpenFileUrl(
+        path, _ = QFileDialog.getOpenFileName(
             self,
             f"Ouvrir {label}",
-            QUrl(),
-            "Tous les fichiers (*)",
+            self.last_dir,
+            "Fichiers CSV (*.csv);;Tous les fichiers (*)",
+            options=QFileDialog.DontUseNativeDialog,
         )
-        if not url.isValid():
-            self.status_label.setText(f"Sélection {label} annulée.")
+        if not path:
             return
 
-        path = url.toString()
-        self.status_label.setText(f"Lecture {label} : {path}")
-        QApplication.processEvents()
-
+        self.last_dir = os.path.dirname(path)
         try:
             headers, rows = load_csv(path)
         except Exception as exc:
@@ -227,10 +236,10 @@ class CsvDiffWindow(QMainWindow):
 
         if is_old:
             self.old_data = (headers, rows)
-            self.path_old.setText(path)
+            self.path_old.setText(os.path.basename(path))
         else:
             self.new_data = (headers, rows)
-            self.path_new.setText(path)
+            self.path_new.setText(os.path.basename(path))
 
         self.refresh_keys()
         self.status_label.setText(f"{label} chargé ({len(rows)} lignes, {len(headers)} colonnes).")
@@ -282,27 +291,24 @@ class CsvDiffWindow(QMainWindow):
         self.table.resizeColumnsToContents()
 
     def export_csv(self):
-        self.status_label.setText("Ouverture de l'enregistrement...")
-        QApplication.processEvents()
-
-        url, _ = QFileDialog.getSaveFileUrl(
+        default_out = os.path.join(self.last_dir, "differences.csv")
+        path, _ = QFileDialog.getSaveFileName(
             self,
             "Enregistrer le rapport",
-            QUrl("differences.csv"),
+            default_out,
             "Fichiers CSV (*.csv);;Tous les fichiers (*)",
+            options=QFileDialog.DontUseNativeDialog,
         )
-        if not url.isValid():
-            self.status_label.setText("Export annulé.")
+        if not path:
             return
 
-        path = url.toString()
         try:
             buf = io.StringIO(newline="")
             writer = csv.DictWriter(buf, fieldnames=self.result_cols, delimiter=";")
             writer.writeheader()
             writer.writerows(self.result_rows)
             write_raw_bytes(path, buf.getvalue().encode("utf-8-sig"))
-            self.status_label.setText("Export réussi !")
+            self.status_label.setText(f"Export réussi : {os.path.basename(path)}")
         except Exception as exc:
             self.status_label.setText(f"Erreur export : {exc}")
             QMessageBox.critical(self, "Erreur d'export", str(exc))
