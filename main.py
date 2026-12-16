@@ -144,6 +144,7 @@ class CsvDiffWindow(QMainWindow):
         self.new_data = None
         self.result_cols: list[str] = []
         self.result_rows: list[dict[str, str]] = []
+        self._dialog = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -275,7 +276,7 @@ class CsvDiffWindow(QMainWindow):
 
         self.table.resizeColumnsToContents()
 
-    ef export_csv(self):
+    def export_csv(self):
         self._dialog = QFileDialog(self, "Enregistrer le rapport")
         self._dialog.setAcceptMode(QFileDialog.AcceptSave)
         self._dialog.setOption(QFileDialog.DontUseNativeDialog, False)
@@ -297,9 +298,9 @@ class CsvDiffWindow(QMainWindow):
         except Exception as exc:
             QMessageBox.critical(self, "Erreur d'export", str(exc))
 
+
 if __name__ == "__main__":
     app = QApplication(sys.argv)
     window = CsvDiffWindow()
     window.show()
     sys.exit(app.exec())
-# relance build)
