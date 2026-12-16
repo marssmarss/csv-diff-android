@@ -201,11 +201,15 @@ class CsvDiffWindow(QMainWindow):
         layout.addWidget(self.table, stretch=1)
 
     def pick_file(self, is_old: bool):
-        path, _ = QFileDialog.getOpenFileName(
-            self, "Ouvrir un fichier CSV", "", "Fichiers CSV (*.csv);;Tous (*.*)"
-        )
-        if not path:
+        dialog = QFileDialog(self, "Ouvrir un fichier CSV")
+        dialog.setFileMode(QFileDialog.ExistingFile)
+        dialog.setAcceptMode(QFileDialog.AcceptOpen)
+        dialog.setOption(QFileDialog.DontUseNativeDialog, False)
+        dialog.setMimeTypeFilters(["*/*"])
+        if not dialog.exec():
             return
+        urls = dialog.selectedUrls()
+        path = urls[0].toString() if urls else dialog.selectedFiles()[0]
         try:
             headers, rows = load_csv(path)
         except Exception as exc:
@@ -268,11 +272,15 @@ class CsvDiffWindow(QMainWindow):
         self.table.resizeColumnsToContents()
 
     def export_csv(self):
-        path, _ = QFileDialog.getSaveFileName(
-            self, "Enregistrer le rapport", "differences.csv", "Fichiers CSV (*.csv)"
-        )
-        if not path:
+        dialog = QFileDialog(self, "Enregistrer le rapport")
+        dialog.setAcceptMode(QFileDialog.AcceptSave)
+        dialog.setOption(QFileDialog.DontUseNativeDialog, False)
+        dialog.selectFile("differences.csv")
+        dialog.setMimeTypeFilters(["*/*"])
+        if not dialog.exec():
             return
+        urls = dialog.selectedUrls()
+        path = urls[0].toString() if urls else dialog.selectedFiles()[0]
         try:
             buf = io.StringIO(newline="")
             writer = csv.DictWriter(buf, fieldnames=self.result_cols, delimiter=";")
