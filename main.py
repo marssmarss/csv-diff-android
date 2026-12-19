@@ -236,7 +236,6 @@ class CsvDiffWindow(QMainWindow):
         self.new_data = None
         self.result_cols: list[str] = []
         self.result_rows: list[dict[str, str]] = []
-        self.is_landscape = False
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -255,6 +254,19 @@ class CsvDiffWindow(QMainWindow):
             }
             QListWidget::item {
                 padding: 10px;
+            }
+            QTableWidget {
+                background-color: #1e1e1e;
+                color: #ffffff;
+                gridline-color: #3d3d3d;
+                font-size: 14px;
+            }
+            QHeaderView::section {
+                background-color: #2d2d2d;
+                color: #ffffff;
+                padding: 6px;
+                border: 1px solid #444444;
+                font-weight: bold;
             }
         """)
         layout = QVBoxLayout(central)
@@ -301,11 +313,6 @@ class CsvDiffWindow(QMainWindow):
         self.btn_export.setEnabled(False)
         self.btn_export.clicked.connect(self.export_csv)
         actions.addWidget(self.btn_export)
-
-        btn_rotate = QPushButton("🔄 Pivoter")
-        btn_rotate.setMinimumHeight(44)
-        btn_rotate.clicked.connect(self.toggle_orientation)
-        actions.addWidget(btn_rotate)
         layout.addLayout(actions)
 
         self.status_label = QLabel("Sélectionnez deux fichiers CSV.")
@@ -314,15 +321,6 @@ class CsvDiffWindow(QMainWindow):
         self.table = QTableWidget()
         self.table.setAlternatingRowColors(False)
         layout.addWidget(self.table, stretch=1)
-
-    def toggle_orientation(self):
-        self.is_landscape = not self.is_landscape
-        if IS_ANDROID:
-            rot = "1" if self.is_landscape else "0"
-            subprocess.run(["settings", "put", "system", "accelerometer_rotation", "0"], check=False)
-            subprocess.run(["settings", "put", "system", "user_rotation", rot], check=False)
-        else:
-            self.resize(self.height(), self.width())
 
     def pick_file(self, is_old: bool):
         if IS_ANDROID:
@@ -388,6 +386,9 @@ class CsvDiffWindow(QMainWindow):
         self.table.setColumnCount(len(self.result_cols))
         self.table.setHorizontalHeaderLabels(self.result_cols)
 
+        default_bg = QColor("#1e1e1e")
+        white_text = QColor("#ffffff")
+
         for r, row in enumerate(self.result_rows):
             status = row["Statut"]
             bg = COLORS.get(status)
@@ -397,7 +398,9 @@ class CsvDiffWindow(QMainWindow):
                 item.setFlags(item.flags() & ~Qt.ItemIsEditable)
                 if bg and (col == "Statut" or " -> " in val or status != "Modifié"):
                     item.setBackground(bg)
-                    item.setForeground(QColor("#ffffff"))
+                else:
+                    item.setBackground(default_bg)
+                item.setForeground(white_text)
                 self.table.setItem(r, c, item)
 
         self.table.resizeColumnsToContents()
