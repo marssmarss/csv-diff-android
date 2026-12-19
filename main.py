@@ -236,6 +236,7 @@ class CsvDiffWindow(QMainWindow):
         self.new_data = None
         self.result_cols: list[str] = []
         self.result_rows: list[dict[str, str]] = []
+        self.is_landscape = False
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -300,6 +301,11 @@ class CsvDiffWindow(QMainWindow):
         self.btn_export.setEnabled(False)
         self.btn_export.clicked.connect(self.export_csv)
         actions.addWidget(self.btn_export)
+
+        btn_rotate = QPushButton("🔄 Pivoter")
+        btn_rotate.setMinimumHeight(44)
+        btn_rotate.clicked.connect(self.toggle_orientation)
+        actions.addWidget(btn_rotate)
         layout.addLayout(actions)
 
         self.status_label = QLabel("Sélectionnez deux fichiers CSV.")
@@ -308,6 +314,15 @@ class CsvDiffWindow(QMainWindow):
         self.table = QTableWidget()
         self.table.setAlternatingRowColors(False)
         layout.addWidget(self.table, stretch=1)
+
+    def toggle_orientation(self):
+        self.is_landscape = not self.is_landscape
+        if IS_ANDROID:
+            rot = "1" if self.is_landscape else "0"
+            subprocess.run(["settings", "put", "system", "accelerometer_rotation", "0"], check=False)
+            subprocess.run(["settings", "put", "system", "user_rotation", rot], check=False)
+        else:
+            self.resize(self.height(), self.width())
 
     def pick_file(self, is_old: bool):
         if IS_ANDROID:
