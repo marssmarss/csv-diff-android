@@ -32,7 +32,8 @@ def read_raw_bytes(path: str) -> bytes:
         data = bytes(qfile.readAll())
         qfile.close()
         return data
-    with open(path, "rb") as f:
+    local_path = QUrl(path).toLocalFile() if path.startswith("file://") else path
+    with open(local_path, "rb") as f:
         return f.read()
 
 
@@ -44,7 +45,8 @@ def write_raw_bytes(path: str, data: bytes) -> None:
         if written == -1:
             raise OSError("Écriture impossible dans le fichier sélectionné.")
         return
-    with open(path, "wb") as f:
+    local_path = QUrl(path).toLocalFile() if path.startswith("file://") else path
+    with open(local_path, "wb") as f:
         f.write(data)
 
 
@@ -144,6 +146,7 @@ class CsvDiffWindow(QMainWindow):
         self.new_data = None
         self.result_cols: list[str] = []
         self.result_rows: list[dict[str, str]] = []
+        self._active_dialog = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -215,10 +218,20 @@ class CsvDiffWindow(QMainWindow):
         dialog.setAcceptMode(QFileDialog.AcceptOpen)
         dialog.setOption(QFileDialog.DontUseNativeDialog, False)
         dialog.setMimeTypeFilters(["*/*"])
-        if not dialog.exec():
+        dialog.urlSelected.connect(lambda url: self._on_file_picked(url, is_old))
+        dialog.finished.connect(self._cleanup_dialog)
+        self._active_dialog = dialog
+        dialog.open()
+
+    def _cleanup_dialog(self, _result: int):
+        if self._active_dialog is not None:
+            self._active_dialog.deleteLater()
+            self._active_dialog = None
+
+    def _on_file_picked(self, url: QUrl, is_old: bool):
+        path = url.toString()
+        if not path:
             return
-        urls = dialog.selectedUrls()
-        path = urls[0].toString() if urls else dialog.selectedFiles()[0]
         try:
             headers, rows = load_csv(path)
         except Exception as exc:
@@ -235,6 +248,7 @@ class CsvDiffWindow(QMainWindow):
             self.path_new.setText(display_name)
             self.path_new.setToolTip(path)
 
+        self.status_label.setText(f"Chargé : {display_name} ({len(rows)} lignes)")
         self.refresh_keys()
 
     def refresh_keys(self):
@@ -289,16 +303,22 @@ class CsvDiffWindow(QMainWindow):
         dialog.setOption(QFileDialog.DontUseNativeDialog, False)
         dialog.selectFile("differences.csv")
         dialog.setMimeTypeFilters(["*/*"])
-        if not dialog.exec():
+        dialog.urlSelected.connect(self._on_export_picked)
+        dialog.finished.connect(self._cleanup_dialog)
+        self._active_dialog = dialog
+        dialog.open()
+
+    def _on_export_picked(self, url: QUrl):
+        path = url.toString()
+        if not path:
             return
-        urls = dialog.selectedUrls()
-        path = urls[0].toString() if urls else dialog.selectedFiles()[0]
         try:
             buf = io.StringIO(newline="")
             writer = csv.DictWriter(buf, fieldnames=self.result_cols, delimiter=";")
             writer.writeheader()
             writer.writerows(self.result_rows)
             write_raw_bytes(path, buf.getvalue().encode("utf-8-sig"))
+            self.status_label.setText("Rapport CSV exporté.")
         except Exception as exc:
             QMessageBox.critical(self, "Erreur d'export", str(exc))
 
