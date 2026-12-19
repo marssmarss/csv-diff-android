@@ -1,15 +1,18 @@
 import csv
 import io
+import os
 import sys
-from PySide6.QtCore import QFile, QIODevice, Qt, QTimer, QUrl
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication,
     QComboBox,
+    QDialog,
     QFileDialog,
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QListWidget,
     QMainWindow,
     QMessageBox,
     QPushButton,
@@ -19,9 +22,8 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-IS_ANDROID = sys.platform == "android"
-if IS_ANDROID:
-    from PySide6.QtCore import QAndroidApplication, QJniObject
+IS_ANDROID = os.path.exists("/storage/emulated/0")
+DEFAULT_DIR = "/storage/emulated/0/Download" if IS_ANDROID else os.path.expanduser("~")
 
 COLORS = {
     "Ajouté": QColor("#236e0e"),
@@ -30,70 +32,9 @@ COLORS = {
 }
 
 
-def read_android_uri(uri_str: str) -> bytes:
-    context = QJniObject(QAndroidApplication.context())
-    resolver = context.callObjectMethod(
-        "getContentResolver", "()Landroid/content/ContentResolver;"
-    )
-    uri = QJniObject.callStaticObjectMethod(
-        "android/net/Uri",
-        "parse",
-        "(Ljava/lang/String;)Landroid/net/Uri;",
-        QJniObject.fromString(uri_str),
-    )
-    stream = resolver.callObjectMethod(
-        "openInputStream",
-        "(Landroid/net/Uri;)Ljava/io/InputStream;",
-        uri.object(),
-    )
-    if not stream.isValid():
-        raise OSError("Impossible d'ouvrir le flux Android.")
-    baos = QJniObject("java/io/ByteArrayOutputStream")
-    buf = QJniObject.callStaticObjectMethod(
-        "java/lang/reflect/Array",
-        "newInstance",
-        "(Ljava/lang/Class;I)Ljava/lang/Object;",
-        QJniObject.findClass("java/lang/Byte").object(),
-        8192,
-    )
-    # Lecture directe via QFile en priorité, sinon flux Java
-    stream.callMethod("close", "()V")
-    qfile = QFile(uri_str)
-    if qfile.open(QIODevice.ReadOnly):
-        data = bytes(qfile.readAll())
-        qfile.close()
-        return data
-    raise OSError("Lecture du fichier impossible.")
-
-
-def read_raw_bytes(path: str) -> bytes:
-    qfile = QFile(path)
-    if qfile.open(QIODevice.ReadOnly):
-        data = bytes(qfile.readAll())
-        qfile.close()
-        return data
-    if IS_ANDROID and path.startswith("content://"):
-        return read_android_uri(path)
-    local_path = QUrl(path).toLocalFile() if path.startswith("file://") else path
-    with open(local_path, "rb") as f:
-        return f.read()
-
-
-def write_raw_bytes(path: str, data: bytes) -> None:
-    qfile = QFile(path)
-    if qfile.open(QIODevice.WriteOnly | QIODevice.Truncate):
-        written = qfile.write(data)
-        qfile.close()
-        if written == -1:
-            raise OSError("Écriture impossible dans le fichier sélectionné.")
-        return
-    local_path = QUrl(path).toLocalFile() if path.startswith("file://") else path
-    with open(local_path, "wb") as f:
-        f.write(data)
-
-
 def load_csv(path: str) -> tuple[list[str], list[dict[str, str]]]:
-    raw = read_raw_bytes(path)
+    with open(path, "rb") as f:
+        raw = f.read()
     text = None
     last_error = None
     for enc in ("utf-8-sig", "utf-8", "cp1252", "latin-1"):
@@ -179,6 +120,82 @@ def compare_tables(
     return out_cols, results
 
 
+class AndroidFilePicker(QDialog):
+    def __init__(self, start_dir: str, parent=None):
+        super().__init__(parent)
+        self.setWindowTitle("Choisir un fichier CSV")
+        self.resize(360, 520)
+        self.selected_path = ""
+        self.current_dir = start_dir if os.path.isdir(start_dir) else "/storage/emulated/0"
+
+        layout = QVBoxLayout(self)
+
+        nav = QHBoxLayout()
+        btn_up = QPushButton("⬆ Dossier parent")
+        btn_up.setMinimumHeight(42)
+        btn_up.clicked.connect(self.go_up)
+        nav.addWidget(btn_up)
+
+        btn_dl = QPushButton("Téléchargements")
+        btn_dl.setMinimumHeight(42)
+        btn_dl.clicked.connect(lambda: self.load_dir("/storage/emulated/0/Download"))
+        nav.addWidget(btn_dl)
+        layout.addLayout(nav)
+
+        self.dir_label = QLabel()
+        self.dir_label.setWordWrap(True)
+        layout.addWidget(self.dir_label)
+
+        self.list_widget = QListWidget()
+        self.list_widget.itemClicked.connect(self.on_item_clicked)
+        layout.addWidget(self.list_widget, stretch=1)
+
+        btn_cancel = QPushButton("Annuler")
+        btn_cancel.setMinimumHeight(42)
+        btn_cancel.clicked.connect(self.reject)
+        layout.addWidget(btn_cancel)
+
+        self.load_dir(self.current_dir)
+
+    def load_dir(self, folder: str):
+        if not os.path.isdir(folder):
+            return
+        self.current_dir = folder
+        self.dir_label.setText(folder)
+        self.list_widget.clear()
+        try:
+            entries = sorted(os.listdir(folder), key=lambda s: s.lower())
+        except PermissionError:
+            QMessageBox.warning(
+                self,
+                "Permission requise",
+                "Activez « Autoriser l'accès à tous les fichiers » dans Paramètres > Applications > CsvDiff > Autorisations.",
+            )
+            return
+
+        for name in entries:
+            full = os.path.join(folder, name)
+            if os.path.isdir(full):
+                self.list_widget.addItem(f"📁 {name}")
+            elif name.lower().endswith((".csv", ".txt", ".tsv")):
+                self.list_widget.addItem(f"📄 {name}")
+
+    def go_up(self):
+        parent = os.path.dirname(self.current_dir)
+        if parent and parent != self.current_dir:
+            self.load_dir(parent)
+
+    def on_item_clicked(self, item):
+        text = item.text()
+        name = text[2:]
+        full = os.path.join(self.current_dir, name)
+        if os.path.isdir(full):
+            self.load_dir(full)
+        else:
+            self.selected_path = full
+            self.accept()
+
+
 class CsvDiffWindow(QMainWindow):
     def __init__(self):
         super().__init__()
@@ -198,6 +215,14 @@ class CsvDiffWindow(QMainWindow):
                 border: 1px solid #555555;
                 border-radius: 6px;
                 padding: 8px;
+            }
+            QListWidget {
+                background-color: #1e1e1e;
+                color: #ffffff;
+                font-size: 15px;
+            }
+            QListWidget::item {
+                padding: 10px;
             }
         """)
         layout = QVBoxLayout(central)
@@ -255,66 +280,24 @@ class CsvDiffWindow(QMainWindow):
 
     def pick_file(self, is_old: bool):
         if IS_ANDROID:
-            self._pick_android_intent(is_old=is_old, is_save=False)
+            picker = AndroidFilePicker(DEFAULT_DIR, self)
+            if picker.exec() != QDialog.Accepted or not picker.selected_path:
+                return
+            path = picker.selected_path
         else:
             path, _ = QFileDialog.getOpenFileName(
                 self, "Ouvrir un fichier CSV", "", "Fichiers CSV (*.csv);;Tous (*.*)"
             )
-            if path:
-                self._load_picked_path(path, is_old)
-
-    def _pick_android_intent(self, is_old: bool, is_save: bool):
-        action = (
-            "android.intent.action.CREATE_DOCUMENT"
-            if is_save
-            else "android.intent.action.OPEN_DOCUMENT"
-        )
-        intent = QJniObject(
-            "android/content/Intent",
-            "(Ljava/lang/String;)V",
-            QJniObject.fromString(action),
-        )
-        intent.callObjectMethod(
-            "addCategory",
-            "(Ljava/lang/String;)Landroid/content/Intent;",
-            QJniObject.fromString("android.intent.category.OPENABLE"),
-        )
-        intent.callObjectMethod(
-            "setType",
-            "(Ljava/lang/String;)Landroid/content/Intent;",
-            QJniObject.fromString("*/*"),
-        )
-        if is_save:
-            intent.callObjectMethod(
-                "putExtra",
-                "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
-                QJniObject.fromString("android.intent.extra.TITLE"),
-                QJniObject.fromString("differences.csv"),
-            )
-
-        def on_result(request_code: int, result_code: int, data: QJniObject):
-            if result_code != -1 or not data or not data.isValid():
-                QTimer.singleShot(0, lambda: self.status_label.setText("Sélection annulée."))
+            if not path:
                 return
-            uri = data.callObjectMethod("getData", "()Landroid/net/Uri;")
-            if not uri or not uri.isValid():
-                return
-            uri_str = uri.toString()
-            if is_save:
-                QTimer.singleShot(0, lambda: self._save_to_path(uri_str))
-            else:
-                QTimer.singleShot(0, lambda: self._load_picked_path(uri_str, is_old))
 
-        QAndroidApplication.startActivity(intent, 1001 if not is_save else 1002, on_result)
-
-    def _load_picked_path(self, path: str, is_old: bool):
         try:
             headers, rows = load_csv(path)
         except Exception as exc:
             QMessageBox.critical(self, "Erreur de lecture", str(exc))
             return
 
-        display_name = QUrl.fromPercentEncoding(path.encode("utf-8")).split("/")[-1]
+        display_name = os.path.basename(path)
         if is_old:
             self.old_data = (headers, rows)
             self.path_old.setText(display_name)
@@ -375,22 +358,24 @@ class CsvDiffWindow(QMainWindow):
 
     def export_csv(self):
         if IS_ANDROID:
-            self._pick_android_intent(is_old=False, is_save=True)
+            os.makedirs(DEFAULT_DIR, exist_ok=True)
+            path = os.path.join(DEFAULT_DIR, "differences.csv")
         else:
             path, _ = QFileDialog.getSaveFileName(
                 self, "Enregistrer le rapport", "differences.csv", "Fichiers CSV (*.csv)"
             )
-            if path:
-                self._save_to_path(path)
+            if not path:
+                return
 
-    def _save_to_path(self, path: str):
         try:
             buf = io.StringIO(newline="")
             writer = csv.DictWriter(buf, fieldnames=self.result_cols, delimiter=";")
             writer.writeheader()
             writer.writerows(self.result_rows)
-            write_raw_bytes(path, buf.getvalue().encode("utf-8-sig"))
-            self.status_label.setText("Rapport CSV exporté.")
+            with open(path, "wb") as f:
+                f.write(buf.getvalue().encode("utf-8-sig"))
+            self.status_label.setText(f"Exporté : {path}")
+            QMessageBox.information(self, "Export réussi", f"Fichier enregistré dans :\n{path}")
         except Exception as exc:
             QMessageBox.critical(self, "Erreur d'export", str(exc))
 
