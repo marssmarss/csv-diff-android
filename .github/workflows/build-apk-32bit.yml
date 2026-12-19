@@ -25,7 +25,7 @@ jobs:
       - name: Installer Android SDK et NDK 28c
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358"
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;25.2.9519653"
 
       - name: Cache Buildozer 32 bits
         uses: actions/cache@v4
@@ -33,7 +33,7 @@ jobs:
           path: |
             .buildozer
             ~/.buildozer
-          key: buildozer-kivy-universal-v2
+          key: buildozer-kivy-universal-v3
 
       - name: Installer les dépendances système
         run: |
