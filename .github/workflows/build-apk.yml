@@ -82,17 +82,17 @@ jobs:
           EOF
           sudo chmod +x "$SDK_DIR/tools/bin/sdkmanager"
 
-          # Injecte MANAGE_EXTERNAL_STORAGE directement dans les modèles AndroidManifest
-          PYSIDE_DIR=$(python -c 'import pathlib, PySide6; print(pathlib.Path(PySide6.__file__).parent)')
-          find "$PYSIDE_DIR" -name "AndroidManifest*.xml" -exec sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />|' {} +
+          # Génère buildozer.spec avec MANAGE_EXTERNAL_STORAGE avant la compilation
+          buildozer init || true
+          sed -i 's/^#android.permissions =.*/android.permissions = INTERNET,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE/' buildozer.spec
+          sed -i 's/^android.permissions =.*/android.permissions = INTERNET,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE/' buildozer.spec
 
           timeout 55m bash -c "yes | pyside6-android-deploy \
             --name CsvDiff \
             --wheel-pyside '$PYSIDE_WHL' \
             --wheel-shiboken '$SHIBOKEN_WHL' \
             --sdk-path '$SDK_DIR' \
-            --ndk-path '$NDK_DIR' \
-            --force" > /tmp/build.log 2>&1 || true
+            --ndk-path '$NDK_DIR'" > /tmp/build.log 2>&1 || true
 
           mkdir -p dist
           find . "$HOME/.buildozer" \( -name "*.apk" -o -name "*.aab" \) -exec cp -f {} dist/ \; 2>/dev/null || true
