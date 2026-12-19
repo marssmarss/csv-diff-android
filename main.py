@@ -1,7 +1,7 @@
 import csv
 import io
 import sys
-from PySide6.QtCore import QFile, QIODevice, Qt, QUrl
+from PySide6.QtCore import QFile, QIODevice, Qt, QTimer, QUrl
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication,
@@ -19,11 +19,51 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+IS_ANDROID = sys.platform == "android"
+if IS_ANDROID:
+    from PySide6.QtCore import QAndroidApplication, QJniObject
+
 COLORS = {
     "Ajouté": QColor("#236e0e"),
     "Supprimé": QColor("#6e0e17"),
     "Modifié": QColor("#c73808"),
 }
+
+
+def read_android_uri(uri_str: str) -> bytes:
+    context = QJniObject(QAndroidApplication.context())
+    resolver = context.callObjectMethod(
+        "getContentResolver", "()Landroid/content/ContentResolver;"
+    )
+    uri = QJniObject.callStaticObjectMethod(
+        "android/net/Uri",
+        "parse",
+        "(Ljava/lang/String;)Landroid/net/Uri;",
+        QJniObject.fromString(uri_str),
+    )
+    stream = resolver.callObjectMethod(
+        "openInputStream",
+        "(Landroid/net/Uri;)Ljava/io/InputStream;",
+        uri.object(),
+    )
+    if not stream.isValid():
+        raise OSError("Impossible d'ouvrir le flux Android.")
+    baos = QJniObject("java/io/ByteArrayOutputStream")
+    buf = QJniObject.callStaticObjectMethod(
+        "java/lang/reflect/Array",
+        "newInstance",
+        "(Ljava/lang/Class;I)Ljava/lang/Object;",
+        QJniObject.findClass("java/lang/Byte").object(),
+        8192,
+    )
+    # Lecture directe via QFile en priorité, sinon flux Java
+    stream.callMethod("close", "()V")
+    qfile = QFile(uri_str)
+    if qfile.open(QIODevice.ReadOnly):
+        data = bytes(qfile.readAll())
+        qfile.close()
+        return data
+    raise OSError("Lecture du fichier impossible.")
 
 
 def read_raw_bytes(path: str) -> bytes:
@@ -32,6 +72,8 @@ def read_raw_bytes(path: str) -> bytes:
         data = bytes(qfile.readAll())
         qfile.close()
         return data
+    if IS_ANDROID and path.startswith("content://"):
+        return read_android_uri(path)
     local_path = QUrl(path).toLocalFile() if path.startswith("file://") else path
     with open(local_path, "rb") as f:
         return f.read()
@@ -146,7 +188,6 @@ class CsvDiffWindow(QMainWindow):
         self.new_data = None
         self.result_cols: list[str] = []
         self.result_rows: list[dict[str, str]] = []
-        self._active_dialog = None
 
         central = QWidget()
         self.setCentralWidget(central)
@@ -213,25 +254,60 @@ class CsvDiffWindow(QMainWindow):
         layout.addWidget(self.table, stretch=1)
 
     def pick_file(self, is_old: bool):
-        dialog = QFileDialog(self, "Ouvrir un fichier CSV")
-        dialog.setFileMode(QFileDialog.ExistingFile)
-        dialog.setAcceptMode(QFileDialog.AcceptOpen)
-        dialog.setOption(QFileDialog.DontUseNativeDialog, False)
-        dialog.setMimeTypeFilters(["*/*"])
-        dialog.urlSelected.connect(lambda url: self._on_file_picked(url, is_old))
-        dialog.finished.connect(self._cleanup_dialog)
-        self._active_dialog = dialog
-        dialog.open()
+        if IS_ANDROID:
+            self._pick_android_intent(is_old=is_old, is_save=False)
+        else:
+            path, _ = QFileDialog.getOpenFileName(
+                self, "Ouvrir un fichier CSV", "", "Fichiers CSV (*.csv);;Tous (*.*)"
+            )
+            if path:
+                self._load_picked_path(path, is_old)
 
-    def _cleanup_dialog(self, _result: int):
-        if self._active_dialog is not None:
-            self._active_dialog.deleteLater()
-            self._active_dialog = None
+    def _pick_android_intent(self, is_old: bool, is_save: bool):
+        action = (
+            "android.intent.action.CREATE_DOCUMENT"
+            if is_save
+            else "android.intent.action.OPEN_DOCUMENT"
+        )
+        intent = QJniObject(
+            "android/content/Intent",
+            "(Ljava/lang/String;)V",
+            QJniObject.fromString(action),
+        )
+        intent.callObjectMethod(
+            "addCategory",
+            "(Ljava/lang/String;)Landroid/content/Intent;",
+            QJniObject.fromString("android.intent.category.OPENABLE"),
+        )
+        intent.callObjectMethod(
+            "setType",
+            "(Ljava/lang/String;)Landroid/content/Intent;",
+            QJniObject.fromString("*/*"),
+        )
+        if is_save:
+            intent.callObjectMethod(
+                "putExtra",
+                "(Ljava/lang/String;Ljava/lang/String;)Landroid/content/Intent;",
+                QJniObject.fromString("android.intent.extra.TITLE"),
+                QJniObject.fromString("differences.csv"),
+            )
 
-    def _on_file_picked(self, url: QUrl, is_old: bool):
-        path = url.toString()
-        if not path:
-            return
+        def on_result(request_code: int, result_code: int, data: QJniObject):
+            if result_code != -1 or not data or not data.isValid():
+                QTimer.singleShot(0, lambda: self.status_label.setText("Sélection annulée."))
+                return
+            uri = data.callObjectMethod("getData", "()Landroid/net/Uri;")
+            if not uri or not uri.isValid():
+                return
+            uri_str = uri.toString()
+            if is_save:
+                QTimer.singleShot(0, lambda: self._save_to_path(uri_str))
+            else:
+                QTimer.singleShot(0, lambda: self._load_picked_path(uri_str, is_old))
+
+        QAndroidApplication.startActivity(intent, 1001 if not is_save else 1002, on_result)
+
+    def _load_picked_path(self, path: str, is_old: bool):
         try:
             headers, rows = load_csv(path)
         except Exception as exc:
@@ -298,20 +374,16 @@ class CsvDiffWindow(QMainWindow):
         self.table.resizeColumnsToContents()
 
     def export_csv(self):
-        dialog = QFileDialog(self, "Enregistrer le rapport")
-        dialog.setAcceptMode(QFileDialog.AcceptSave)
-        dialog.setOption(QFileDialog.DontUseNativeDialog, False)
-        dialog.selectFile("differences.csv")
-        dialog.setMimeTypeFilters(["*/*"])
-        dialog.urlSelected.connect(self._on_export_picked)
-        dialog.finished.connect(self._cleanup_dialog)
-        self._active_dialog = dialog
-        dialog.open()
+        if IS_ANDROID:
+            self._pick_android_intent(is_old=False, is_save=True)
+        else:
+            path, _ = QFileDialog.getSaveFileName(
+                self, "Enregistrer le rapport", "differences.csv", "Fichiers CSV (*.csv)"
+            )
+            if path:
+                self._save_to_path(path)
 
-    def _on_export_picked(self, url: QUrl):
-        path = url.toString()
-        if not path:
-            return
+    def _save_to_path(self, path: str):
         try:
             buf = io.StringIO(newline="")
             writer = csv.DictWriter(buf, fieldnames=self.result_cols, delimiter=";")
