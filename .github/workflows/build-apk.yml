@@ -108,7 +108,7 @@ jobs:
             sed -i "s/android:label=\"[^\"]*\"/android:label=\"${APP_LABEL}\"/g" /tmp/apk_decoded/AndroidManifest.xml
 
             # Prépare une icône PNG valide (depuis icon.png du dépôt ou générée par défaut)
-            python3 - <<'PY'
+            /usr/bin/python3 - <<'PY'
           import os, glob
           from PIL import Image, ImageDraw
 
