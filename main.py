@@ -1,6 +1,7 @@
 import csv
 import io
 import os
+import subprocess
 import sys
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
@@ -31,6 +32,28 @@ COLORS = {
     "Modifié": QColor("#c73808"),
 }
 
+def open_android_all_files_settings():
+    if not IS_ANDROID:
+        return
+    for pkg in ("org.qtproject.example.CsvDiff", "org.kivy.csvdiff", "org.test.csvdiff"):
+        res = subprocess.run(
+            [
+                "am",
+                "start",
+                "-a",
+                "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION",
+                "-d",
+                f"package:{pkg}",
+            ],
+            capture_output=True,
+            check=False,
+        )
+        if res.returncode == 0:
+            return
+    subprocess.run(
+        ["am", "start", "-a", "android.settings.MANAGE_ALL_FILES_ACCESS_PERMISSION"],
+        check=False,
+    )
 
 def load_csv(path: str) -> tuple[list[str], list[dict[str, str]]]:
     with open(path, "rb") as f:
@@ -67,13 +90,11 @@ def load_csv(path: str) -> tuple[list[str], list[dict[str, str]]]:
         rows.append(cleaned)
     return headers, rows
 
-
 def index_by_key(rows: list[dict[str, str]], key: str) -> dict[str, dict[str, str]]:
     indexed = {}
     for row in rows:
         indexed[row.get(key, "")] = row
     return indexed
-
 
 def compare_tables(
     cols_old: list[str],
@@ -119,27 +140,31 @@ def compare_tables(
 
     return out_cols, results
 
-
 class AndroidFilePicker(QDialog):
     def __init__(self, start_dir: str, parent=None):
         super().__init__(parent)
         self.setWindowTitle("Choisir un fichier CSV")
-        self.resize(360, 520)
+        self.resize(360, 540)
         self.selected_path = ""
         self.current_dir = start_dir if os.path.isdir(start_dir) else "/storage/emulated/0"
 
         layout = QVBoxLayout(self)
 
         nav = QHBoxLayout()
-        btn_up = QPushButton("⬆ Dossier parent")
+        btn_up = QPushButton("⬆ Parent")
         btn_up.setMinimumHeight(42)
         btn_up.clicked.connect(self.go_up)
         nav.addWidget(btn_up)
 
-        btn_dl = QPushButton("Téléchargements")
+        btn_dl = QPushButton("Download")
         btn_dl.setMinimumHeight(42)
         btn_dl.clicked.connect(lambda: self.load_dir("/storage/emulated/0/Download"))
         nav.addWidget(btn_dl)
+
+        btn_perm = QPushButton("Autoriser fichiers")
+        btn_perm.setMinimumHeight(42)
+        btn_perm.clicked.connect(open_android_all_files_settings)
+        nav.addWidget(btn_perm)
         layout.addLayout(nav)
 
         self.dir_label = QLabel()
@@ -169,16 +194,23 @@ class AndroidFilePicker(QDialog):
             QMessageBox.warning(
                 self,
                 "Permission requise",
-                "Activez « Autoriser l'accès à tous les fichiers » dans Paramètres > Applications > CsvDiff > Autorisations.",
+                "Appuyez sur « Autoriser fichiers » puis activez CsvDiff.",
             )
             return
 
+        file_count = 0
         for name in entries:
             full = os.path.join(folder, name)
             if os.path.isdir(full):
                 self.list_widget.addItem(f"📁 {name}")
             elif name.lower().endswith((".csv", ".txt", ".tsv")):
                 self.list_widget.addItem(f"📄 {name}")
+                file_count += 1
+
+        if file_count == 0 and folder == "/storage/emulated/0/Download":
+            self.dir_label.setText(
+                f"{folder}\n(Aucun CSV visible : appuyez sur « Autoriser fichiers »)"
+            )
 
     def go_up(self):
         parent = os.path.dirname(self.current_dir)
@@ -194,7 +226,6 @@ class AndroidFilePicker(QDialog):
         else:
             self.selected_path = full
             self.accept()
-
 
 class CsvDiffWindow(QMainWindow):
     def __init__(self):
@@ -378,7 +409,6 @@ class CsvDiffWindow(QMainWindow):
             QMessageBox.information(self, "Export réussi", f"Fichier enregistré dans :\n{path}")
         except Exception as exc:
             QMessageBox.critical(self, "Erreur d'export", str(exc))
-
 
 if __name__ == "__main__":
     app = QApplication(sys.argv)
