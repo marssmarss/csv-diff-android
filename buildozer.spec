@@ -1,9 +1,10 @@
 [app]
-title = Comparateur CSV
+title = REMATIS Comparateur CSV
 package.name = csvdiff32
 package.domain = org.csvdiff
 source.dir = app_src
 source.include_exts = py,png,jpg,kv,atlas
+icon.filename = app_src/icon.png
 version = 0.1
 requirements = python3,kivy
 orientation = all
