@@ -82,11 +82,9 @@ jobs:
           EOF
           sudo chmod +x "$SDK_DIR/tools/bin/sdkmanager"
 
-          # Génère pysidedeploy.spec et ajoute les permissions fichiers Android 13
-          pyside6-android-deploy --name CsvDiff --init || true
-          if [ -f "pysidedeploy.spec" ]; then
-            sed -i 's/^permissions =.*/permissions = READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE/' pysidedeploy.spec
-          fi
+          # Injecte MANAGE_EXTERNAL_STORAGE directement dans les modèles AndroidManifest
+          PYSIDE_DIR=$(python -c 'import pathlib, PySide6; print(pathlib.Path(PySide6.__file__).parent)')
+          find "$PYSIDE_DIR" -name "AndroidManifest*.xml" -exec sed -i 's|<uses-permission android:name="android.permission.INTERNET" />|<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" />|' {} +
 
           timeout 55m bash -c "yes | pyside6-android-deploy \
             --name CsvDiff \
