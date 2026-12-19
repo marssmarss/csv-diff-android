@@ -20,7 +20,7 @@ jobs:
           fi
 
       - name: Compiler avec l'action officielle Buildozer
-        uses: kivy/buildozer-action@v1
+        uses: ArtemSBulgakov/buildozer-action@v1
         with:
           buildozer_version: stable
           command: buildozer android debug
