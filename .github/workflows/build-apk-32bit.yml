@@ -11,37 +11,7 @@ jobs:
       - name: Récupérer le code
         uses: actions/checkout@v5
 
-      - name: Installer Python 3.11
-        uses: actions/setup-python@v6
-        with:
-          python-version: "3.11"
-
-      - name: Installer Java 17
-        uses: actions/setup-java@v5
-        with:
-          distribution: "temurin"
-          java-version: "17"
-
-      - name: Installer les dépendances système
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y -qq git zip unzip openjdk-17-jdk python3-pip autoconf libtool \
-            pkg-config zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev automake libltdl-dev
-
-      - name: Installer Buildozer et Cython
-        run: |
-          python -m pip install -q --upgrade pip
-          pip install -q buildozer "cython<3.0"
-
-      - name: Cache Buildozer 32 bits
-        uses: actions/cache@v4
-        with:
-          path: |
-            .buildozer
-            ~/.buildozer
-          key: buildozer-kivy-armv7a-v1
-
-      - name: Préparer le projet et compiler l'APK armeabi-v7a
+      - name: Préparer app_src
         run: |
           mkdir -p app_src
           cp main_kivy.py app_src/main.py
@@ -49,26 +19,15 @@ jobs:
             cp icon.png app_src/icon.png
           fi
 
-          cd app_src
-          buildozer init
-          sed -i 's/^title = .*/title = Comparateur CSV/' buildozer.spec
-          sed -i 's/^package.name = .*/package.name = csvdiff32/' buildozer.spec
-          sed -i 's/^package.domain = .*/package.domain = org.csvdiff/' buildozer.spec
-          sed -i 's/^requirements = .*/requirements = python3,kivy/' buildozer.spec
-          sed -i 's/^orientation = .*/orientation = all/' buildozer.spec
-          sed -i 's/^#android.archs = .*/android.archs = armeabi-v7a/' buildozer.spec
-          sed -i 's/^android.archs = .*/android.archs = armeabi-v7a/' buildozer.spec
-          sed -i 's/^#android.permissions = .*/android.permissions = READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE/' buildozer.spec
-          sed -i 's/^#android.api = .*/android.api = 33/' buildozer.spec
-          sed -i 's/^#android.minapi = .*/android.minapi = 24/' buildozer.spec
-          if [ -f "icon.png" ]; then
-            sed -i 's|^#icon.filename = .*|icon.filename = %(source.dir)s/icon.png|' buildozer.spec
-          fi
-
-          yes | buildozer -v android debug
+      - name: Compiler avec l'action officielle Buildozer
+        uses: kivy/buildozer-action@v1
+        with:
+          buildozer_version: stable
+          command: buildozer android debug
+          workdir: .
 
       - name: Publier l'APK 32 bits
         uses: actions/upload-artifact@v4
         with:
           name: CsvDiff-APK-32bit-SMT510
-          path: app_src/bin/*.apk
+          path: bin/*.apk
