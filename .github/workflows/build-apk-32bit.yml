@@ -22,7 +22,7 @@ jobs:
           distribution: "temurin"
           java-version: "17"
 
-      - name: Installer Android SDK et NDK r25b
+      - name: Installer Android SDK et NDK 28c
         uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358"
@@ -33,7 +33,7 @@ jobs:
           path: |
             .buildozer
             ~/.buildozer
-          key: buildozer-kivy-armv7a-v2
+          key: buildozer-kivy-armv7a-v3
 
       - name: Installer les dépendances système
         run: |
@@ -41,15 +41,14 @@ jobs:
           sudo apt-get install -y -qq git zip unzip autoconf automake libtool libltdl-dev pkg-config \
             zlib1g-dev libncurses-dev cmake libffi-dev libssl-dev patchelf ccache
 
-      - name: Installer Buildozer et Cython
+      - name: Installer Buildozer, Cython et Pillow
         run: |
           python -m pip install -q --upgrade pip
-          pip install -q buildozer "cython==0.29.36" setuptools wheel
+          pip install -q buildozer "cython==0.29.36" setuptools wheel pillow
 
       - name: Compiler l'APK armeabi-v7a
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          NDK_DIR="${SDK_DIR}/ndk/25.2.9519653"
 
           sudo rm -rf "$SDK_DIR/tools"
           sudo mkdir -p "$SDK_DIR/tools/bin"
@@ -59,7 +58,7 @@ jobs:
           args=()
           for a in "$@"; do
             if [[ "$a" == build-tools\;*rc* ]]; then
-              args+=("build-tools;33.0.2")
+              args+=("build-tools;35.0.0")
             else
               args+=("$a")
             fi
@@ -70,14 +69,21 @@ jobs:
 
           mkdir -p app_src dist
           cp main_kivy.py app_src/main.py
-          if [ -f "icon.png" ]; then
-            cp icon.png app_src/icon.png
-          fi
+          python - <<'PY'
+          import os
+          from PIL import Image, ImageDraw
 
-          sed -i "s|^#android.sdk_path =.*|android.sdk_path = ${SDK_DIR}|" buildozer.spec
-          sed -i "s|^#android.ndk_path =.*|android.ndk_path = ${NDK_DIR}|" buildozer.spec
-          grep -q "^android.sdk_path" buildozer.spec || echo "android.sdk_path = ${SDK_DIR}" >> buildozer.spec
-          grep -q "^android.ndk_path" buildozer.spec || echo "android.ndk_path = ${NDK_DIR}" >> buildozer.spec
+          if os.path.isfile("icon.png"):
+              img = Image.open("icon.png").convert("RGBA").resize((512, 512))
+          else:
+              img = Image.new("RGBA", (512, 512), (24, 28, 36, 255))
+              draw = ImageDraw.Draw(img)
+              draw.rounded_rectangle([32, 32, 480, 480], radius=96, fill=(35, 110, 14, 255))
+              draw.rectangle([96, 150, 416, 210], fill=(255, 255, 255, 255))
+              draw.rectangle([96, 240, 416, 300], fill=(199, 56, 8, 255))
+              draw.rectangle([96, 330, 416, 390], fill=(255, 255, 255, 255))
+          img.save("app_src/icon.png", "PNG")
+          PY
 
           yes | buildozer -v android debug > /tmp/kivy_build.log 2>&1 || true
 
