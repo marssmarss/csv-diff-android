@@ -33,7 +33,7 @@ jobs:
           path: |
             .buildozer
             ~/.buildozer
-          key: buildozer-kivy-universal-v1
+          key: buildozer-kivy-universal-v2
 
       - name: Installer les dépendances système
         run: |
