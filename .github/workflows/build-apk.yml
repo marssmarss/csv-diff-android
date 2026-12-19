@@ -2,11 +2,6 @@ name: Compiler APK Android (PySide6)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths:
-      - "main.py"
-      - ".github/workflows/build-apk.yml"
 
 jobs:
   build:
@@ -34,7 +29,16 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358"
 
-      - name: Installer les dépendances système (dont apktool)
+      - name: Cache Buildozer (Python & Qt Android)
+        uses: actions/cache@v4
+        with:
+          path: |
+            .buildozer
+            ~/.buildozer
+            wheels
+          key: buildozer-${{ runner.os }}-${{ env.QT_VERSION }}-v1
+
+      - name: Installer les dépendances système
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq zip unzip autoconf automake libtool libltdl-dev pkg-config zlib1g-dev \
@@ -52,10 +56,12 @@ jobs:
           HOST="download.qt.io"
           BASE="https://${HOST}/official_releases/QtForPython"
           for pkg in pyside6 shiboken6; do
-            FILE=$(curl -fsSL "${BASE}/${pkg}/" \
-              | grep -oE "${pkg}-${QT_VERSION}[^\"]*android_aarch64\.whl" \
-              | head -n 1)
-            curl -fsSL -o "wheels/${FILE}" "${BASE}/${pkg}/${FILE}"
+            if ! ls wheels/${pkg}-${QT_VERSION}*android_aarch64.whl >/dev/null 2>&1; then
+              FILE=$(curl -fsSL "${BASE}/${pkg}/" \
+                | grep -oE "${pkg}-${QT_VERSION}[^\"]*android_aarch64\.whl" \
+                | head -n 1)
+              curl -fsSL -o "wheels/${FILE}" "${BASE}/${pkg}/${FILE}"
+            fi
           done
 
       - name: Compiler et patcher l'APK
@@ -94,7 +100,6 @@ jobs:
           RAW_APK=$(find . "$HOME/.buildozer" -name "*.apk" 2>/dev/null | head -n 1)
 
           if [ -n "$RAW_APK" ]; then
-            echo "=== Patch de AndroidManifest.xml avec apktool ==="
             apktool d -r -s -f "$RAW_APK" -o /tmp/apk_decoded
             sed -i 's|<application|<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>\n    <application|' /tmp/apk_decoded/AndroidManifest.xml
             grep "MANAGE_EXTERNAL_STORAGE" /tmp/apk_decoded/AndroidManifest.xml
