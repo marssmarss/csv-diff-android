@@ -34,11 +34,11 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358"
 
-      - name: Installer les dépendances système
+      - name: Installer les dépendances système (dont apktool)
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq zip unzip autoconf automake libtool libltdl-dev pkg-config zlib1g-dev \
-            libncurses-dev cmake libffi-dev libssl-dev patchelf ccache
+            libncurses-dev cmake libffi-dev libssl-dev patchelf ccache apktool
 
       - name: Installer PySide6 et buildozer
         run: |
@@ -58,7 +58,7 @@ jobs:
             curl -fsSL -o "wheels/${FILE}" "${BASE}/${pkg}/${FILE}"
           done
 
-      - name: Compiler l'APK
+      - name: Compiler et patcher l'APK
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           NDK_DIR="${SDK_DIR}/ndk/28.2.13676358"
@@ -82,26 +82,32 @@ jobs:
           EOF
           sudo chmod +x "$SDK_DIR/tools/bin/sdkmanager"
 
-          # Génère buildozer.spec avec MANAGE_EXTERNAL_STORAGE avant la compilation
-          buildozer init || true
-          sed -i 's/^#android.permissions =.*/android.permissions = INTERNET,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE/' buildozer.spec
-          sed -i 's/^android.permissions =.*/android.permissions = INTERNET,READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE/' buildozer.spec
-
           timeout 55m bash -c "yes | pyside6-android-deploy \
             --name CsvDiff \
             --wheel-pyside '$PYSIDE_WHL' \
             --wheel-shiboken '$SHIBOKEN_WHL' \
             --sdk-path '$SDK_DIR' \
-            --ndk-path '$NDK_DIR'" > /tmp/build.log 2>&1 || true
+            --ndk-path '$NDK_DIR' \
+            --force" > /tmp/build.log 2>&1 || true
 
           mkdir -p dist
-          find . "$HOME/.buildozer" \( -name "*.apk" -o -name "*.aab" \) -exec cp -f {} dist/ \; 2>/dev/null || true
-          ls -lh dist/
-          if [ -z "$(ls -A dist/)" ]; then
+          RAW_APK=$(find . "$HOME/.buildozer" -name "*.apk" 2>/dev/null | head -n 1)
+
+          if [ -n "$RAW_APK" ]; then
+            echo "=== Patch de AndroidManifest.xml avec apktool ==="
+            apktool d -s -f "$RAW_APK" -o /tmp/apk_decoded
+            sed -i 's|<uses-permission android:name="android.permission.INTERNET"/>|<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>|g' /tmp/apk_decoded/AndroidManifest.xml
+            apktool b /tmp/apk_decoded -o /tmp/unaligned.apk
+
+            "$SDK_DIR/build-tools/35.0.0/zipalign" -f -p 4 /tmp/unaligned.apk /tmp/aligned.apk
+            keytool -genkey -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            "$SDK_DIR/build-tools/35.0.0/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:android --out dist/CsvDiff-arm64-debug.apk /tmp/aligned.apk
+          else
             cp /tmp/build.log dist/build.log
           fi
+          ls -lh dist/
 
-      - name: Publier le résultat (APK ou build.log)
+      - name: Publier le résultat
         if: always()
         uses: actions/upload-artifact@v4
         with:
