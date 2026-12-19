@@ -1,8 +1,7 @@
 import csv
 import io
-import os
 import sys
-from PySide6.QtCore import QFile, QIODevice, Qt
+from PySide6.QtCore import QFile, QIODevice, Qt, QUrl
 from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (
     QApplication,
@@ -25,17 +24,6 @@ COLORS = {
     "Supprimé": QColor("#6e0e17"),
     "Modifié": QColor("#c73808"),
 }
-
-
-def get_default_android_dir() -> str:
-    for candidate in (
-        "/storage/emulated/0/Download",
-        "/storage/emulated/0/Documents",
-        "/storage/emulated/0",
-    ):
-        if os.path.isdir(candidate):
-            return candidate
-    return os.path.expanduser("~")
 
 
 def read_raw_bytes(path: str) -> bytes:
@@ -156,10 +144,18 @@ class CsvDiffWindow(QMainWindow):
         self.new_data = None
         self.result_cols: list[str] = []
         self.result_rows: list[dict[str, str]] = []
-        self.last_dir = get_default_android_dir()
 
         central = QWidget()
         self.setCentralWidget(central)
+        self.setStyleSheet("""
+            QLineEdit {
+                background-color: #1e1e1e;
+                color: #ffffff;
+                border: 1px solid #555555;
+                border-radius: 6px;
+                padding: 8px;
+            }
+        """)
         layout = QVBoxLayout(central)
 
         self.path_old = QLineEdit()
@@ -206,8 +202,7 @@ class CsvDiffWindow(QMainWindow):
         actions.addWidget(self.btn_export)
         layout.addLayout(actions)
 
-        self.status_label = QLabel("Prêt. Sélectionnez deux fichiers CSV.")
-        self.status_label.setWordWrap(True)
+        self.status_label = QLabel("Sélectionnez deux fichiers CSV.")
         layout.addWidget(self.status_label)
 
         self.table = QTableWidget()
@@ -215,34 +210,32 @@ class CsvDiffWindow(QMainWindow):
         layout.addWidget(self.table, stretch=1)
 
     def pick_file(self, is_old: bool):
-        label = "CSV 1" if is_old else "CSV 2"
-        path, _ = QFileDialog.getOpenFileName(
-            self,
-            f"Ouvrir {label}",
-            self.last_dir,
-            "Fichiers CSV (*.csv);;Tous les fichiers (*)",
-            options=QFileDialog.DontUseNativeDialog,
-        )
-        if not path:
+        dialog = QFileDialog(self, "Ouvrir un fichier CSV")
+        dialog.setFileMode(QFileDialog.ExistingFile)
+        dialog.setAcceptMode(QFileDialog.AcceptOpen)
+        dialog.setOption(QFileDialog.DontUseNativeDialog, False)
+        dialog.setMimeTypeFilters(["*/*"])
+        if not dialog.exec():
             return
-
-        self.last_dir = os.path.dirname(path)
+        urls = dialog.selectedUrls()
+        path = urls[0].toString() if urls else dialog.selectedFiles()[0]
         try:
             headers, rows = load_csv(path)
         except Exception as exc:
-            self.status_label.setText(f"Erreur {label} : {exc}")
             QMessageBox.critical(self, "Erreur de lecture", str(exc))
             return
 
+        display_name = QUrl.fromPercentEncoding(path.encode("utf-8")).split("/")[-1]
         if is_old:
             self.old_data = (headers, rows)
-            self.path_old.setText(os.path.basename(path))
+            self.path_old.setText(display_name)
+            self.path_old.setToolTip(path)
         else:
             self.new_data = (headers, rows)
-            self.path_new.setText(os.path.basename(path))
+            self.path_new.setText(display_name)
+            self.path_new.setToolTip(path)
 
         self.refresh_keys()
-        self.status_label.setText(f"{label} chargé ({len(rows)} lignes, {len(headers)} colonnes).")
 
     def refresh_keys(self):
         self.key_combo.clear()
@@ -291,26 +284,22 @@ class CsvDiffWindow(QMainWindow):
         self.table.resizeColumnsToContents()
 
     def export_csv(self):
-        default_out = os.path.join(self.last_dir, "differences.csv")
-        path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Enregistrer le rapport",
-            default_out,
-            "Fichiers CSV (*.csv);;Tous les fichiers (*)",
-            options=QFileDialog.DontUseNativeDialog,
-        )
-        if not path:
+        dialog = QFileDialog(self, "Enregistrer le rapport")
+        dialog.setAcceptMode(QFileDialog.AcceptSave)
+        dialog.setOption(QFileDialog.DontUseNativeDialog, False)
+        dialog.selectFile("differences.csv")
+        dialog.setMimeTypeFilters(["*/*"])
+        if not dialog.exec():
             return
-
+        urls = dialog.selectedUrls()
+        path = urls[0].toString() if urls else dialog.selectedFiles()[0]
         try:
             buf = io.StringIO(newline="")
             writer = csv.DictWriter(buf, fieldnames=self.result_cols, delimiter=";")
             writer.writeheader()
             writer.writerows(self.result_rows)
             write_raw_bytes(path, buf.getvalue().encode("utf-8-sig"))
-            self.status_label.setText(f"Export réussi : {os.path.basename(path)}")
         except Exception as exc:
-            self.status_label.setText(f"Erreur export : {exc}")
             QMessageBox.critical(self, "Erreur d'export", str(exc))
 
 
