@@ -25,7 +25,7 @@ jobs:
       - name: Installer Android SDK et NDK r25b
         uses: android-actions/setup-android@v3
         with:
-          packages: "platform-tools platforms;android-33 build-tools;33.0.2 ndk;25.2.9519653"
+          packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358"
 
       - name: Cache Buildozer 32 bits
         uses: actions/cache@v4
