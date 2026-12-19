@@ -6,9 +6,18 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - wheel_arch: aarch64
+            apk_arch: arm64-v8a
+          - wheel_arch: armv7a
+            apk_arch: armeabi-v7a
+
     env:
       QT_VERSION: "6.12.0"
-      APP_LABEL: "REMATIS Comparateur CSV"
+      APP_LABEL: "Comparateur CSV"
 
     steps:
       - name: Récupérer le code
@@ -30,14 +39,14 @@ jobs:
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0 ndk;28.2.13676358"
 
-      - name: Cache Buildozer (Python & Qt Android)
+      - name: Cache Buildozer (${{ matrix.apk_arch }})
         uses: actions/cache@v4
         with:
           path: |
             .buildozer
             ~/.buildozer
             wheels
-          key: buildozer-${{ runner.os }}-${{ env.QT_VERSION }}-v1
+          key: buildozer-${{ runner.os }}-${{ env.QT_VERSION }}-${{ matrix.wheel_arch }}-v1
 
       - name: Installer les dépendances système
         run: |
@@ -51,26 +60,30 @@ jobs:
           pip install -q "PySide6==${QT_VERSION}" buildozer
           pip install -q -r "$(python -c 'import pathlib, PySide6; print(pathlib.Path(PySide6.__file__).parent / "scripts" / "requirements-android.txt")')"
 
-      - name: Télécharger les wheels Android (aarch64)
+      - name: Télécharger les wheels Android (${{ matrix.wheel_arch }})
         run: |
           mkdir -p wheels
           HOST="download.qt.io"
           BASE="https://${HOST}/official_releases/QtForPython"
           for pkg in pyside6 shiboken6; do
-            if ! ls wheels/${pkg}-${QT_VERSION}*android_aarch64.whl >/dev/null 2>&1; then
+            if ! ls wheels/${pkg}-${QT_VERSION}*android_${{ matrix.wheel_arch }}.whl >/dev/null 2>&1; then
               FILE=$(curl -fsSL "${BASE}/${pkg}/" \
-                | grep -oE "${pkg}-${QT_VERSION}[^\"]*android_aarch64\.whl" \
+                | grep -oE "${pkg}-${QT_VERSION}[^\"]*android_${{ matrix.wheel_arch }}\.whl" \
                 | head -n 1)
+              if [ -z "$FILE" ]; then
+                echo "Wheel introuvable pour ${pkg} ${QT_VERSION} (${{ matrix.wheel_arch }})" >&2
+                exit 1
+              fi
               curl -fsSL -o "wheels/${FILE}" "${BASE}/${pkg}/${FILE}"
             fi
           done
 
-      - name: Compiler et patcher l'APK
+      - name: Compiler et patcher l'APK (${{ matrix.apk_arch }})
         run: |
           SDK_DIR="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
           NDK_DIR="${SDK_DIR}/ndk/28.2.13676358"
-          PYSIDE_WHL=$(ls wheels/pyside6-*.whl | head -n 1)
-          SHIBOKEN_WHL=$(ls wheels/shiboken6-*.whl | head -n 1)
+          PYSIDE_WHL=$(ls wheels/pyside6-*android_${{ matrix.wheel_arch }}.whl | head -n 1)
+          SHIBOKEN_WHL=$(ls wheels/shiboken6-*android_${{ matrix.wheel_arch }}.whl | head -n 1)
 
           sudo rm -rf "$SDK_DIR/tools"
           sudo mkdir -p "$SDK_DIR/tools/bin"
@@ -107,7 +120,6 @@ jobs:
             sed -i 's/android:screenOrientation="[^"]*"/android:screenOrientation="fullSensor"/g' /tmp/apk_decoded/AndroidManifest.xml
             sed -i "s/android:label=\"[^\"]*\"/android:label=\"${APP_LABEL}\"/g" /tmp/apk_decoded/AndroidManifest.xml
 
-            # Prépare une icône PNG valide (depuis icon.png du dépôt ou générée par défaut)
             /usr/bin/python3 - <<'PY'
           import os, glob
           from PIL import Image, ImageDraw
@@ -133,15 +145,15 @@ jobs:
 
             "$SDK_DIR/build-tools/35.0.0/zipalign" -f -p 4 /tmp/unaligned.apk /tmp/aligned.apk
             keytool -genkey -v -keystore /tmp/debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-            "$SDK_DIR/build-tools/35.0.0/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:android --out dist/CsvDiff-arm64-debug.apk /tmp/aligned.apk
+            "$SDK_DIR/build-tools/35.0.0/apksigner" sign --ks /tmp/debug.keystore --ks-pass pass:android --out "dist/CsvDiff-${{ matrix.apk_arch }}-debug.apk" /tmp/aligned.apk
           else
-            cp /tmp/build.log dist/build.log
+            cp /tmp/build.log "dist/build-${{ matrix.apk_arch }}.log"
           fi
           ls -lh dist/
 
-      - name: Publier le résultat
+      - name: Publier le résultat (${{ matrix.apk_arch }})
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: CsvDiff-APK
+          name: CsvDiff-APK-${{ matrix.apk_arch }}
           path: dist/*
