@@ -9,13 +9,15 @@ requirements = python3,kivy
 orientation = all
 fullscreen = 0
 
+android.api = 35
+android.minapi = 24
+android.archs = armeabi-v7a
+android.sdk_path = /usr/local/lib/android/sdk
+android.ndk_path = /usr/local/lib/android/sdk/ndk/28.2.13676358
+android.permissions = READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE
+android.allow_backup = True
+android.accept_sdk_license = True
+
 [buildozer]
 log_level = 2
 warn_on_root = 1
-
-[app:android]
-android.api = 33
-android.minapi = 24
-android.archs = armeabi-v7a
-android.permissions = READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE
-android.allow_backup = True
