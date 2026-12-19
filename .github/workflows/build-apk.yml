@@ -81,6 +81,8 @@ jobs:
           exec "$REAL" "${args[@]}"
           EOF
           sudo chmod +x "$SDK_DIR/tools/bin/sdkmanager"
+          pyside6-android-deploy --name CsvDiff --init
+          sed -i 's/^#android.permissions =.*/android.permissions = READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE/' buildozer.spec
 
           timeout 55m bash -c "yes | pyside6-android-deploy \
             --name CsvDiff \
