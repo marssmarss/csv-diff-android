@@ -17,6 +17,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QMessageBox,
     QPushButton,
+    QScroller,
     QTableWidget,
     QTableWidgetItem,
     QVBoxLayout,
@@ -31,6 +32,65 @@ COLORS = {
     "Supprimé": QColor("#6e0e17"),
     "Modifié": QColor("#c73808"),
 }
+
+APP_STYLESHEET = """
+    QLineEdit {
+        background-color: #1e1e1e;
+        color: #ffffff;
+        border: 1px solid #555555;
+        border-radius: 6px;
+        padding: 8px;
+    }
+    QListWidget {
+        background-color: #1e1e1e;
+        color: #ffffff;
+        font-size: 15px;
+    }
+    QListWidget::item {
+        padding: 12px;
+    }
+    QTableWidget {
+        background-color: #1e1e1e;
+        color: #ffffff;
+        gridline-color: #3d3d3d;
+        font-size: 14px;
+    }
+    QHeaderView::section {
+        background-color: #2d2d2d;
+        color: #ffffff;
+        padding: 8px;
+        border: 1px solid #444444;
+        font-weight: bold;
+    }
+    QScrollBar:vertical {
+        background: #252525;
+        width: 28px;
+        margin: 0px;
+    }
+    QScrollBar::handle:vertical {
+        background: #777777;
+        min-height: 48px;
+        border-radius: 8px;
+        margin: 3px;
+    }
+    QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {
+        height: 0px;
+    }
+    QScrollBar:horizontal {
+        background: #252525;
+        height: 28px;
+        margin: 0px;
+    }
+    QScrollBar::handle:horizontal {
+        background: #777777;
+        min-width: 48px;
+        border-radius: 8px;
+        margin: 3px;
+    }
+    QScrollBar::add-line:horizontal, QScrollBar::sub-line:horizontal {
+        width: 0px;
+    }
+"""
 
 def open_android_all_files_settings():
     if not IS_ANDROID:
@@ -145,6 +205,7 @@ class AndroidFilePicker(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Choisir un fichier CSV")
         self.resize(360, 540)
+        self.setStyleSheet(APP_STYLESHEET)
         self.selected_path = ""
         self.current_dir = start_dir if os.path.isdir(start_dir) else "/storage/emulated/0"
 
@@ -152,17 +213,17 @@ class AndroidFilePicker(QDialog):
 
         nav = QHBoxLayout()
         btn_up = QPushButton("⬆ Parent")
-        btn_up.setMinimumHeight(42)
+        btn_up.setMinimumHeight(44)
         btn_up.clicked.connect(self.go_up)
         nav.addWidget(btn_up)
 
         btn_dl = QPushButton("Download")
-        btn_dl.setMinimumHeight(42)
+        btn_dl.setMinimumHeight(44)
         btn_dl.clicked.connect(lambda: self.load_dir("/storage/emulated/0/Download"))
         nav.addWidget(btn_dl)
 
         btn_perm = QPushButton("Autoriser fichiers")
-        btn_perm.setMinimumHeight(42)
+        btn_perm.setMinimumHeight(44)
         btn_perm.clicked.connect(open_android_all_files_settings)
         nav.addWidget(btn_perm)
         layout.addLayout(nav)
@@ -173,10 +234,11 @@ class AndroidFilePicker(QDialog):
 
         self.list_widget = QListWidget()
         self.list_widget.itemClicked.connect(self.on_item_clicked)
+        QScroller.grabGesture(self.list_widget.viewport(), QScroller.LeftMouseButtonGesture)
         layout.addWidget(self.list_widget, stretch=1)
 
         btn_cancel = QPushButton("Annuler")
-        btn_cancel.setMinimumHeight(42)
+        btn_cancel.setMinimumHeight(44)
         btn_cancel.clicked.connect(self.reject)
         layout.addWidget(btn_cancel)
 
@@ -239,36 +301,7 @@ class CsvDiffWindow(QMainWindow):
 
         central = QWidget()
         self.setCentralWidget(central)
-        self.setStyleSheet("""
-            QLineEdit {
-                background-color: #1e1e1e;
-                color: #ffffff;
-                border: 1px solid #555555;
-                border-radius: 6px;
-                padding: 8px;
-            }
-            QListWidget {
-                background-color: #1e1e1e;
-                color: #ffffff;
-                font-size: 15px;
-            }
-            QListWidget::item {
-                padding: 10px;
-            }
-            QTableWidget {
-                background-color: #1e1e1e;
-                color: #ffffff;
-                gridline-color: #3d3d3d;
-                font-size: 14px;
-            }
-            QHeaderView::section {
-                background-color: #2d2d2d;
-                color: #ffffff;
-                padding: 6px;
-                border: 1px solid #444444;
-                font-weight: bold;
-            }
-        """)
+        self.setStyleSheet(APP_STYLESHEET)
         layout = QVBoxLayout(central)
 
         self.path_old = QLineEdit()
@@ -298,7 +331,7 @@ class CsvDiffWindow(QMainWindow):
         key_row = QHBoxLayout()
         key_row.addWidget(QLabel("Colonne clé :"))
         self.key_combo = QComboBox()
-        self.key_combo.setMinimumHeight(40)
+        self.key_combo.setMinimumHeight(42)
         key_row.addWidget(self.key_combo, stretch=1)
         layout.addLayout(key_row)
 
@@ -320,6 +353,7 @@ class CsvDiffWindow(QMainWindow):
 
         self.table = QTableWidget()
         self.table.setAlternatingRowColors(False)
+        QScroller.grabGesture(self.table.viewport(), QScroller.LeftMouseButtonGesture)
         layout.addWidget(self.table, stretch=1)
 
     def pick_file(self, is_old: bool):
