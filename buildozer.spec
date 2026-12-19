@@ -13,6 +13,7 @@ fullscreen = 0
 android.api = 35
 android.minapi = 24
 android.archs = arm64-v8a, armeabi-v7a
+p4a.branch = release-2024.01.21
 android.sdk_path = /usr/local/lib/android/sdk
 android.ndk_path = /usr/local/lib/android/sdk/ndk/28.2.13676358
 android.permissions = READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE
