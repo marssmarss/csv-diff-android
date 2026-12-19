@@ -95,7 +95,7 @@ jobs:
 
           if [ -n "$RAW_APK" ]; then
             echo "=== Patch de AndroidManifest.xml avec apktool ==="
-            apktool d -s -f "$RAW_APK" -o /tmp/apk_decoded
+            apktool d -r -s -f "$RAW_APK" -o /tmp/apk_decoded
             sed -i 's|<uses-permission android:name="android.permission.INTERNET"/>|<uses-permission android:name="android.permission.INTERNET"/><uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/><uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/><uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>|g' /tmp/apk_decoded/AndroidManifest.xml
             apktool b /tmp/apk_decoded -o /tmp/unaligned.apk
 
