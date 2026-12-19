@@ -1,6 +1,6 @@
 [app]
-title = REMATIS Comparateur CSV
-package.name = csvdiff32
+title = Comparateur CSV
+package.name = csvdiff
 package.domain = org.csvdiff
 source.dir = app_src
 source.include_exts = py,png,jpg,kv,atlas
@@ -12,7 +12,7 @@ fullscreen = 0
 
 android.api = 35
 android.minapi = 24
-android.archs = armeabi-v7a
+android.archs = arm64-v8a, armeabi-v7a
 android.sdk_path = /usr/local/lib/android/sdk
 android.ndk_path = /usr/local/lib/android/sdk/ndk/28.2.13676358
 android.permissions = READ_EXTERNAL_STORAGE,WRITE_EXTERNAL_STORAGE,MANAGE_EXTERNAL_STORAGE
