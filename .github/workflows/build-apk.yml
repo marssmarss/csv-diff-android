@@ -103,6 +103,7 @@ jobs:
             apktool d -s -f "$RAW_APK" -o /tmp/apk_decoded
             sed -i 's|<application|<uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"/>\n    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"/>\n    <application|' /tmp/apk_decoded/AndroidManifest.xml
             grep "MANAGE_EXTERNAL_STORAGE" /tmp/apk_decoded/AndroidManifest.xml
+            python -c 'import zlib, struct; chunk = lambda t, d: struct.pack(">I", len(d)) + t + d + struct.pack(">I", zlib.crc32(t + d) & 0xffffffff); open("/tmp/apk_decoded/res/mipmap/icon.png", "wb").write(b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", 1, 1, 8, 6, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(b"\x00\x00\x00\x00\x00")) + chunk(b"IEND", b""))'
             export PATH="$SDK_DIR/build-tools/35.0.0:$PATH"
             apktool b --use-aapt2 /tmp/apk_decoded -o /tmp/unaligned.apk
 
